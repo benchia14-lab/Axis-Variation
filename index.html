@@ -9,6 +9,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Raleway:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#3C5978">
 <!-- Inline too, so the single-file copy and a page opened off the disk keep the mark. -->
 <link rel="icon" type="image/png" href="data:image/png;base64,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">
 <link rel="stylesheet" href="auth-gate.css">
@@ -30,6 +32,10 @@
       <div class="banner-title">Axis Variations</div>
       <span class="auth-who" id="authWho" hidden></span>
       <button class="banner-btn banner-btn-quiet auth-out" id="btnSignOut" type="button" hidden>Sign out</button>
+      <button class="banner-btn banner-btn-quiet" type="button" data-install-app hidden title="Install Axis Variations as an app on this computer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg>
+        Install app
+      </button>
       <button class="banner-btn" id="picker-settings-btn" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <circle cx="12" cy="12" r="3"/>
@@ -65,6 +71,10 @@
       <div class="banner-title">Axis Variations</div>
       <span class="auth-who" hidden></span>
       <button class="banner-btn banner-btn-quiet auth-out" type="button" hidden>Sign out</button>
+      <button class="banner-btn banner-btn-quiet" type="button" data-install-app hidden title="Install Axis Variations as an app on this computer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg>
+        Install app
+      </button>
       <button class="banner-btn" type="button" data-settings>Settings</button>
     </div>
   </header>
@@ -218,6 +228,10 @@
       <div class="banner-title">Axis Variations</div>
       <span class="auth-who" hidden></span>
       <button class="banner-btn banner-btn-quiet auth-out" type="button" hidden>Sign out</button>
+      <button class="banner-btn banner-btn-quiet" type="button" data-install-app hidden title="Install Axis Variations as an app on this computer">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg>
+        Install app
+      </button>
       <button class="banner-btn" type="button" data-settings>Settings</button>
     </div>
   </header>
@@ -1215,6 +1229,7 @@
 
 <!-- The sign-in gate. The app's own scripts are listed in boot.js and loaded
      only once the session is confirmed: add any new script there, not here. -->
+<script src="pwa.js"></script>
 <script src="msal-browser.min.js"></script>
 <script src="app-config.js"></script>
 <script src="auth.js"></script>

@@ -165,6 +165,18 @@ projects pages; variations kept), move to another office (its variations go
 with it), or delete (kept, and restorable from the same tab). Tick several to
 do the same to all of them.
 
+## Installing it as an app
+
+In Chrome or Edge, the site can be installed as an app: its own window, a taskbar and Start menu
+icon, and an **Open in app** button in the address bar whenever the site is opened in a tab. Click
+**Install app** in the top banner (it shows while the browser is offering the install), or the
+install icon at the right of the address bar, or ⋮ → Cast, save and share → Install page as app.
+
+`manifest.webmanifest` names the app and its icons (`icon-192.png`, `icon-512.png`,
+`icon-maskable-512.png`); `pwa.js` registers `sw.js` and runs the Install app button. The service
+worker caches nothing, so a deploy reaches the installed app on its next reload just as it reaches
+a browser tab.
+
 ## What comes from where
 
 Everything narrows in one order — **state, then project, then variation

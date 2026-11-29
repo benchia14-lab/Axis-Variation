@@ -216,6 +216,9 @@ def strip_sign_in(html):
     if GATE_SCRIPTS not in html:
         sys.exit('index.html no longer ends with the sign-in scripts — the builder is out of date')
     html = html.replace(GATE_SCRIPTS, '\n'.join('<script src="%s"></script>' % rel for rel in app_scripts()))
+    # the offline copy is opened from the disk, so it is not an installable app
+    html = html.replace('<script src="pwa.js"></script>\n', '', 1)
+    html = html.replace('<link rel="manifest" href="manifest.webmanifest">\n', '', 1)
     html = html.replace('<body class="auth-pending">', '<body>', 1)
     html = html.replace('<link rel="stylesheet" href="auth-gate.css">\n', '', 1)
     html = re.sub(r'<div id="authGate">.*?</div>\n?', '', html, count=1, flags=re.S)
