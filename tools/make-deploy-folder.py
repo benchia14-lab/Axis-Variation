@@ -51,7 +51,9 @@ FUNCTIONS = Path('netlify') / 'functions'
 # never loads, so a folder missing any of these is not deployable.
 SIGN_IN = ['login.html', 'login.js', 'redirect.html', 'redirect.js', 'auth.js', 'boot.js',
            'auth-gate.css', 'msal-browser.min.js', 'app-config.js', 'axis services group.jpg',
-           '_headers', '_redirects', 'robots.txt']
+           '_headers', '_redirects', 'robots.txt',
+           # installable as an app (Chrome's Install / Open in app)
+           'manifest.webmanifest', 'sw.js', 'pwa.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']
 ICONS = ['favicon.ico', 'favicon-32.png', 'apple-touch-icon.png']
 
 
