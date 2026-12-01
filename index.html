@@ -185,6 +185,39 @@
   </div>
 </div>
 
+<!-- step 4: one attached document, opened to set how it shows in the PDF -->
+<div class="modal-back" id="de-modal" hidden>
+  <div class="modal de-modal" role="dialog" aria-modal="true" aria-labelledby="de-title">
+    <div class="modal-head">
+      <div>
+        <p class="modal-kicker" id="de-kicker">Document</p>
+        <h2 id="de-title">Arrange the document</h2>
+        <p class="modal-sub" id="de-sub">Turn, reorder or take out pages. Drag a page to move it. Nothing changes until you save.</p>
+      </div>
+      <button type="button" class="modal-close" id="de-close" aria-label="Close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="field"><label for="de-caption">Title in the PDF</label><input type="text" id="de-caption"></div>
+      <div class="de-tools" id="de-tools">
+        <button type="button" class="row-btn" data-all="-90" title="Turn every page left">⟲ Turn all left</button>
+        <button type="button" class="row-btn" data-all="90" title="Turn every page right">⟳ Turn all right</button>
+        <button type="button" class="row-btn" id="de-reverse" title="Reverse the page order">⇅ Reverse order</button>
+        <button type="button" class="row-btn" id="de-reset" title="Back to the file as it was added">Undo all changes</button>
+      </div>
+      <div class="de-pages" id="de-pages"></div>
+      <div class="de-email" id="de-email" hidden>
+        <div class="field"><label for="de-subject">Subject</label><input type="text" id="de-subject"></div>
+        <div class="field"><label for="de-body">Text</label><textarea id="de-body" rows="12"></textarea></div>
+      </div>
+      <div class="status-line" id="de-status"></div>
+      <div class="de-foot">
+        <button type="button" class="refresh-btn" id="de-cancel">Cancel</button>
+        <button type="button" class="print-btn" id="de-save">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- checking what was read off a day sheet before it goes onto the variation -->
 <div class="modal-back" id="dsr-modal" hidden>
   <div class="modal dsr-modal" role="dialog" aria-modal="true" aria-labelledby="dsr-title">
@@ -833,7 +866,19 @@
     <div class="divider"></div>
 
     <div class="form-section">
-      <div class="form-section-head"><span class="form-section-num">A</span><p class="form-section-title">Drawings &amp; markups</p></div>
+      <div class="form-section-head"><span class="form-section-num">A</span><p class="form-section-title">Approval &amp; correspondence</p></div>
+      <label class="drop-zone" data-bucket="approvals">
+        <input type="file" multiple accept="application/pdf,image/*,.eml,.txt,message/rfc822,text/plain,.msg" data-bucket="approvals">
+        <span class="dz-main">Drop emails, screenshots or approvals here, or <u>browse</u></span>
+        <span class="dz-sub">PDF, PNG, JPG, or an email saved as .eml — a screenshot can also be pasted with Ctrl+V</span>
+      </label>
+      <div class="doc-list" id="doc-list-approvals"></div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="form-section">
+      <div class="form-section-head"><span class="form-section-num">B</span><p class="form-section-title">Drawings &amp; markups</p></div>
       <label class="drop-zone" data-bucket="drawings">
         <input type="file" multiple accept="application/pdf,image/*" data-bucket="drawings">
         <span class="dz-main">Drop drawings or markups here, or <u>browse</u></span>
@@ -845,25 +890,13 @@
     <div class="divider"></div>
 
     <div class="form-section">
-      <div class="form-section-head"><span class="form-section-num">B</span><p class="form-section-title">Day sheets</p></div>
+      <div class="form-section-head"><span class="form-section-num">C</span><p class="form-section-title">Day sheets</p></div>
       <label class="drop-zone" data-bucket="daysheets">
         <input type="file" multiple accept="application/pdf,image/*" data-bucket="daysheets">
         <span class="dz-main">Drop signed day sheets here, or <u>browse</u></span>
         <span class="dz-sub">PDF, PNG or JPG</span>
       </label>
       <div class="doc-list" id="doc-list-daysheets"></div>
-    </div>
-
-    <div class="divider"></div>
-
-    <div class="form-section">
-      <div class="form-section-head"><span class="form-section-num">C</span><p class="form-section-title">Approval &amp; correspondence</p></div>
-      <label class="drop-zone" data-bucket="approvals">
-        <input type="file" multiple accept="application/pdf,image/*,.eml,.txt,message/rfc822,text/plain,.msg" data-bucket="approvals">
-        <span class="dz-main">Drop emails, screenshots or approvals here, or <u>browse</u></span>
-        <span class="dz-sub">PDF, PNG, JPG, or an email saved as .eml — a screenshot can also be pasted with Ctrl+V</span>
-      </label>
-      <div class="doc-list" id="doc-list-approvals"></div>
     </div>
     <div class="status-line" id="docs-status"></div>
 

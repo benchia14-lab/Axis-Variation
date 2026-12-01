@@ -6,7 +6,7 @@
      1 cover sheet          app.js — the letter itself
      2 inclusions/exclusions  pick from SCOPE_LIBRARY (scope-library.js)
      3 schedule of rates      price it from SCHEDULE_OF_RATES (schedule-of-rates.js)
-     4 documentation          drawings & markups, then the approval trail
+     4 documentation          the approval trail, then drawings & markups and day sheets
      5 review & download      the finished PDF, previewed, then saved and filed
 
    Every stage after the first adds pages to the same PDF, laid out by the same
@@ -1502,9 +1502,9 @@ const Stages = (function(){
   ======================================================================== */
 
   const BUCKETS = [
-    { key: 'drawings', letter: 'A', title: 'Drawings & Markups' },
-    { key: 'daysheets', letter: 'B', title: 'Day Sheets' },
-    { key: 'approvals', letter: 'C', title: 'Approval & Correspondence' }
+    { key: 'approvals', letter: 'A', title: 'Approval & Correspondence' },
+    { key: 'drawings', letter: 'B', title: 'Drawings & Markups' },
+    { key: 'daysheets', letter: 'C', title: 'Day Sheets' }
   ];
   const docs = { drawings: [], daysheets: [], approvals: [] };
 
@@ -1824,7 +1824,13 @@ const Stages = (function(){
     list.innerHTML = '';
     docs[bucket].forEach((d, i) => {
       const card = el('div', 'doc-card');
-      card.appendChild(docThumb(d));
+      card.dataset.i = i;
+      // dragged by its picture or its edge; the title box and the list stay for typing and choosing
+      card.addEventListener('mousedown', e => { card.draggable = !e.target.closest('input,select,button'); });
+      const thumb = docThumb(d);
+      thumb.title = 'Open to turn, reorder or take out pages';
+      thumb.addEventListener('click', () => DocEditor.open(d));
+      card.appendChild(thumb);
       const mid = el('div', 'doc-mid');
       const cap = el('input');
       cap.type = 'text';
@@ -1852,6 +1858,7 @@ const Stages = (function(){
       };
       act('↑', 'Move up', () => move(-1), i === 0);
       act('↓', 'Move down', () => move(1), i === docs[bucket].length - 1);
+      act('✎', 'Arrange: turn, reorder or take out pages', () => DocEditor.open(d));
       act('&times;', 'Remove', () => { docs[bucket].splice(i, 1); renderDocs(); });
       card.appendChild(acts);
       list.appendChild(card);
@@ -1871,12 +1878,12 @@ const Stages = (function(){
       opt(g, 'bucket:' + bucketKey, other);
       sel.appendChild(g);
     };
-    group('Drawings & markups', 'Drawing', 'drawings', 'Another drawing or markup');
-    group('Day sheets', 'Day sheet', 'daysheets', 'Another day sheet');
     const g = el('optgroup');
     g.label = 'Approval & correspondence';
     opt(g, 'bucket:approvals', 'Approval or correspondence');
     sel.appendChild(g);
+    group('Drawings & markups', 'Drawing', 'drawings', 'Another drawing or markup');
+    group('Day sheets', 'Day sheet', 'daysheets', 'Another day sheet');
     const listedHere = d.ref && items.some(it => it.ref === d.ref);
     sel.value = d.unsorted ? '' : listedHere ? 'ref:' + d.ref : 'bucket:' + bucket;
     sel.title = 'What this file is';
@@ -1956,6 +1963,8 @@ const Stages = (function(){
           } else {
             tile.appendChild(docThumb(d));
           }
+          tile.firstChild.title = 'Open to arrange';
+          tile.firstChild.addEventListener('click', () => DocEditor.open(d));
           tile.appendChild(el('div', 'docs-cap')).textContent = b.letter + (i + 1) + ' · ' + (d.caption || d.name);
           tile.appendChild(el('div', 'doc-meta')).textContent = docKindLabel(d);
           grid.appendChild(tile);
@@ -1971,6 +1980,286 @@ const Stages = (function(){
     BUCKETS.forEach(b => renderDocList(b.key));
     renderDocsPreview();
   }
+
+  // documents dragged into another order, or onto another section's list
+  let dragDoc = null;
+  BUCKETS.forEach(b => {
+    const list = document.getElementById('doc-list-' + b.key);
+    if(!list) return;
+    list.addEventListener('dragstart', e => {
+      const c = e.target.closest('.doc-card'); if(!c || e.target.closest('input,select')) return;
+      dragDoc = { bucket: b.key, i: +c.dataset.i };
+      c.classList.add('dragging');
+      document.body.classList.add('doc-dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', 'doc'); } catch(_){}
+    });
+    list.addEventListener('dragover', e => {
+      if(!dragDoc) return;
+      e.preventDefault();
+      document.querySelectorAll('.doc-card.drop-before,.doc-list.drop-into').forEach(x => x.classList.remove('drop-before', 'drop-into'));
+      const c = e.target.closest('.doc-card');
+      if(c) c.classList.add('drop-before'); else list.classList.add('drop-into');
+    });
+    list.addEventListener('drop', e => {
+      if(!dragDoc) return;
+      e.preventDefault();
+      const c = e.target.closest('.doc-card');
+      let to = c ? +c.dataset.i : docs[b.key].length;
+      const d = docs[dragDoc.bucket][dragDoc.i];
+      if(dragDoc.bucket === b.key){
+        docs[b.key].splice(dragDoc.i, 1);
+        if(to > dragDoc.i) to--;
+      } else {
+        placeDoc(d, b.key, null);      // into this section, off any listed drawing or day sheet
+        docs[b.key].pop();
+      }
+      docs[b.key].splice(to, 0, d);
+      dragDoc = null;
+      document.body.classList.remove('doc-dragging');
+      renderDocs();
+    });
+  });
+  document.addEventListener('dragend', () => {
+    dragDoc = null;
+    document.body.classList.remove('doc-dragging');
+    document.querySelectorAll('.doc-card.dragging,.doc-card.drop-before,.doc-list.drop-into').forEach(x => x.classList.remove('dragging', 'drop-before', 'drop-into'));
+  });
+
+  /* ---- one document, opened to set how it shows ----------------------------
+     Click a document (its picture, here or in the preview) to open it. A PDF
+     shows every page: turn one or all, drag them into another order, take
+     some out. An image turns. An email's subject and text can be tidied. Save
+     rewrites the document itself, so the PDF and the variation file both get
+     it as arranged; "Undo all changes" goes back to the file as it was added
+     (while the variation is open). */
+  const DocEditor = (function(){
+    const modal = document.getElementById('de-modal');
+    if(!modal) return { open: () => {} };
+    const pagesEl = document.getElementById('de-pages');
+    const caption = document.getElementById('de-caption');
+    const tools = document.getElementById('de-tools');
+    const emailBox = document.getElementById('de-email');
+    const subject = document.getElementById('de-subject');
+    const bodyText = document.getElementById('de-body');
+    const status = document.getElementById('de-status');
+    const say = (t, cls) => { status.textContent = t || ''; status.className = 'status-line' + (cls ? ' ' + cls : ''); };
+
+    let doc = null;        // the document being arranged
+    let src = null;        // the bytes or image its pages come from
+    let pages = [];        // [{ from, rot, img, gone }]
+    let token = 0;
+    let dragFrom = -1;
+
+    const rot = n => ((n % 360) + 360) % 360;
+
+    async function pagePictures(bytes){
+      const out = [];
+      if(typeof pdfjsLib === 'undefined') return out;
+      const pdf = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+      for(let i = 1; i <= pdf.numPages; i++){
+        const page = await pdf.getPage(i);
+        const vp = page.getViewport({ scale: 220 / Math.max(page.getViewport({ scale: 1 }).width, page.getViewport({ scale: 1 }).height) });
+        const c = el('canvas');
+        c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+        await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        out.push(c.toDataURL('image/png'));
+      }
+      pdf.destroy();
+      return out;
+    }
+
+    async function loadFrom(d, from){
+      const mine = ++token;
+      pages = [];
+      if(d.kind === 'pdf'){
+        src = from.bytes;
+        pagesEl.innerHTML = '<div class="docs-empty">Reading the pages…</div>';
+        let pics = [];
+        try { pics = await pagePictures(src); } catch(e){ console.error(e); }
+        if(mine !== token) return;
+        const n = from.pageCount || pics.length;
+        for(let i = 0; i < n; i++) pages.push({ from: i, rot: 0, img: pics[i] || '' });
+      } else if(d.kind === 'image'){
+        src = from.dataUrl;
+        pages.push({ from: 0, rot: 0, img: src });
+      }
+      draw();
+    }
+
+    function draw(){
+      pagesEl.innerHTML = '';
+      const many = doc.kind === 'pdf';
+      const kept = pages.filter(p => !p.gone).length;
+      pages.forEach((p, i) => {
+        const card = el('div', 'de-page' + (p.gone ? ' gone' : ''));
+        card.draggable = many;
+        card.dataset.i = i;
+        const view = el('div', 'de-view');
+        if(p.img){
+          const img = el('img', p.rot % 180 ? 'side' : '');
+          img.src = p.img; img.alt = '';
+          img.style.transform = 'rotate(' + p.rot + 'deg)';
+          view.appendChild(img);
+        } else view.textContent = 'Page ' + (p.from + 1);
+        card.appendChild(view);
+        card.appendChild(el('div', 'de-num')).textContent = many
+          ? (p.gone ? 'Taken out' : 'Page ' + (pages.slice(0, i + 1).filter(x => !x.gone).length)) + (p.from !== i ? ' · was ' + (p.from + 1) : '')
+          : 'Image';
+        const btns = el('div', 'de-btns');
+        const b = (label, title, fn, off) => {
+          const x = el('button', 'row-btn', label);
+          x.type = 'button'; x.title = title; x.disabled = !!off;
+          x.addEventListener('click', ev => { ev.stopPropagation(); fn(); draw(); });
+          btns.appendChild(x);
+        };
+        b('⟲', 'Turn left', () => { p.rot = rot(p.rot - 90); });
+        b('⟳', 'Turn right', () => { p.rot = rot(p.rot + 90); });
+        if(many){
+          b('◀', 'Move earlier', () => pages.splice(i - 1, 0, pages.splice(i, 1)[0]), i === 0);
+          b('▶', 'Move later', () => pages.splice(i + 1, 0, pages.splice(i, 1)[0]), i === pages.length - 1);
+          if(p.gone) b('↺', 'Put the page back', () => { p.gone = false; });
+          else b('&times;', 'Take this page out', () => { p.gone = true; }, kept <= 1);
+        }
+        card.appendChild(btns);
+        pagesEl.appendChild(card);
+      });
+    }
+
+    // dragging pages into another order
+    pagesEl.addEventListener('dragstart', e => {
+      const c = e.target.closest('.de-page'); if(!c) return;
+      dragFrom = +c.dataset.i; c.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      try { e.dataTransfer.setData('text/plain', 'page'); } catch(_){}
+    });
+    pagesEl.addEventListener('dragover', e => {
+      if(dragFrom < 0) return;
+      e.preventDefault();
+      pagesEl.querySelectorAll('.drop-before').forEach(x => x.classList.remove('drop-before'));
+      const c = e.target.closest('.de-page'); if(c) c.classList.add('drop-before');
+    });
+    pagesEl.addEventListener('drop', e => {
+      if(dragFrom < 0) return;
+      e.preventDefault();
+      const c = e.target.closest('.de-page');
+      let to = c ? +c.dataset.i : pages.length;
+      const moved = pages.splice(dragFrom, 1)[0];
+      if(to > dragFrom) to--;
+      pages.splice(to, 0, moved);
+      dragFrom = -1;
+      draw();
+    });
+    pagesEl.addEventListener('dragend', () => {
+      dragFrom = -1;
+      pagesEl.querySelectorAll('.dragging,.drop-before').forEach(x => x.classList.remove('dragging', 'drop-before'));
+    });
+
+    tools.addEventListener('click', e => {
+      const all = e.target.closest('[data-all]');
+      if(all){ pages.forEach(p => { p.rot = rot(p.rot + +all.dataset.all); }); draw(); }
+    });
+    document.getElementById('de-reverse').addEventListener('click', () => { pages.reverse(); draw(); });
+    document.getElementById('de-reset').addEventListener('click', () => {
+      if(!doc) return;
+      const o = doc.original;
+      if(doc.kind === 'email'){ const e = (o && o.email) || doc.email || {}; subject.value = e.subject || ''; bodyText.value = e.body || ''; }
+      else loadFrom(doc, o || doc);
+      say(o ? 'Back to the file as it was added — save to keep that.' : '');
+    });
+
+    function open(d){
+      doc = d;
+      say('');
+      caption.value = d.caption || '';
+      document.getElementById('de-kicker').textContent = docKindLabel(d) + ' · ' + d.name;
+      const isMail = d.kind === 'email';
+      emailBox.hidden = !isMail;
+      pagesEl.hidden = isMail;
+      tools.hidden = false;
+      tools.querySelectorAll('[data-all],#de-reverse').forEach(x => { x.hidden = d.kind !== 'pdf'; });
+      document.getElementById('de-reset').hidden = !d.original;
+      document.getElementById('de-sub').textContent = d.kind === 'pdf'
+        ? 'Turn, reorder or take out pages. Drag a page to move it. Nothing changes until you save.'
+        : d.kind === 'image' ? 'Turn the image the right way up. Nothing changes until you save.'
+        : 'Tidy the subject and text as they print. Nothing changes until you save.';
+      if(isMail){ subject.value = (d.email || {}).subject || ''; bodyText.value = (d.email || {}).body || ''; }
+      else loadFrom(d, d);
+      modal.hidden = false;
+      caption.focus();
+    }
+
+    function close(){ modal.hidden = true; token++; doc = null; pages = []; pagesEl.innerHTML = ''; }
+
+    function turnImage(url, deg){
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const side = deg % 180 !== 0;
+          const c = document.createElement('canvas');
+          c.width = side ? img.naturalHeight : img.naturalWidth;
+          c.height = side ? img.naturalWidth : img.naturalHeight;
+          const ctx = c.getContext('2d');
+          const jpeg = /^data:image\/jpe?g/i.test(url);
+          if(jpeg){ ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); }
+          ctx.translate(c.width / 2, c.height / 2);
+          ctx.rotate(deg * Math.PI / 180);
+          ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+          resolve(jpeg ? c.toDataURL('image/jpeg', 0.9) : c.toDataURL('image/png'));
+        };
+        img.onerror = () => reject(new Error('the image could not be read'));
+        img.src = url;
+      });
+    }
+
+    async function save(){
+      const d = doc;
+      if(!d) return;
+      const btn = document.getElementById('de-save');
+      btn.disabled = true;
+      say('Saving…');
+      try {
+        if(!d.original) d.original = d.kind === 'pdf' ? { bytes: d.bytes, pageCount: d.pageCount }
+          : d.kind === 'image' ? { dataUrl: d.dataUrl } : { email: Object.assign({}, d.email) };
+        if(d.kind === 'pdf'){
+          const keep = pages.filter(p => !p.gone);
+          const untouched = src === d.bytes && keep.length === d.pageCount && keep.every((p, i) => p.from === i && !p.rot);
+          if(!untouched){
+            const from = await PDFLib.PDFDocument.load(src, { ignoreEncryption: true });
+            const out = await PDFLib.PDFDocument.create();
+            const copied = await out.copyPages(from, keep.map(p => p.from));
+            copied.forEach((pg, i) => {
+              pg.setRotation(PDFLib.degrees(rot(pg.getRotation().angle + keep[i].rot)));
+              out.addPage(pg);
+            });
+            d.bytes = await out.save();
+            d.pageCount = keep.length;
+            d.thumb = await pdfThumb(d.bytes);
+          }
+        } else if(d.kind === 'image'){
+          if(src !== d.dataUrl || pages[0].rot) d.dataUrl = pages[0].rot ? await turnImage(src, pages[0].rot) : src;
+        } else {
+          d.email = Object.assign({}, d.email, { subject: subject.value, body: bodyText.value });
+        }
+        const cap = caption.value.trim();
+        if(cap !== (d.caption || '')){ d.caption = cap; d.autoCaption = false; }
+        close();
+        renderDocs();
+        if(typeof dropBuild === 'function') dropBuild();
+      } catch(err){
+        console.error(err);
+        say('Could not save: ' + (err && err.message ? err.message : err), 'err');
+      } finally { btn.disabled = false; }
+    }
+
+    document.getElementById('de-save').addEventListener('click', save);
+    document.getElementById('de-cancel').addEventListener('click', close);
+    document.getElementById('de-close').addEventListener('click', close);
+    modal.addEventListener('click', e => { if(e.target === modal) close(); });
+    document.addEventListener('keydown', e => { if(e.key === 'Escape' && !modal.hidden) close(); });
+
+    return { open: open };
+  })();
 
   /* ========================================================================
      THE PDF — the pages stages 2 to 4 add after the letter
@@ -2181,12 +2470,12 @@ const Stages = (function(){
           ? (listed.length - unattached.length) + ' of ' + listed.length + ' have a file — none for ' +
             unattached.map(it => it.number).join(', ')
           : 'Every drawing and day sheet has its file' } : null,
+      { stage: 'docs', title: 'Approval & correspondence', ok: true, warn: !approvals.length,
+        text: approvals.length ? approvals.length + ' attached' : 'None attached — consider adding the email or direction that approved it' },
       { stage: 'docs', title: 'Drawings & markups', ok: true, warn: !drawings.length,
         text: drawings.length ? drawings.length + ' attached' : 'None attached' },
       daysheets.length || collectDaySheets().length ? { stage: 'docs', title: 'Day sheets', ok: true, warn: !daysheets.length,
-        text: daysheets.length ? daysheets.length + ' attached' : 'None attached' } : null,
-      { stage: 'docs', title: 'Approval & correspondence', ok: true, warn: !approvals.length,
-        text: approvals.length ? approvals.length + ' attached' : 'None attached — consider adding the email or direction that approved it' }
+        text: daysheets.length ? daysheets.length + ' attached' : 'None attached' } : null
     ];
     reviewList.innerHTML = '';
     items.filter(Boolean).forEach(it => {
