@@ -2,75 +2,46 @@
    POWER AUTOMATE TRANSPORT
    ============================================================================
 
-   Three flows sit behind this app, all optional, all "When an HTTP request is
-   received" triggers:
+   The flows behind this app are "When an HTTP request is received" triggers.
+   A trigger URL ends in a sig= value that is the flow's only credential, so
+   the browser never holds one. Every call goes to the site's own function,
+   /.netlify/functions/flow?target=<name>, with the person's Microsoft sign-in
+   (assets/api.js). The function checks the sign-in and what the person may
+   do, then calls the flow with the URL it keeps in Netlify's environment
+   variables (netlify/functions/flow.js).
 
-     projects   POST {state}                   -> the project register rows for
-                                                  that state, from SharePoint
      file       POST {fileName, pdfBase64, …}  -> writes the PDF into the
                                                   project's SharePoint folder
      describe   POST {notes, project, …}       -> tidies the rough notes into a
                                                   formal description (optional)
 
-   The URLs are not committed. A Power Automate trigger URL ends in a `sig=`
-   parameter which is the only credential the flow has — anyone holding the URL
-   can run the flow — so they are pasted into Settings and kept in this
-   browser's local storage. See docs/POWER-AUTOMATE-SETUP.md.
+   Projects, the variation log, variation files and agreed rates are kept in
+   the database (assets/db.js) and go through the data function instead; the
+   flows that used to serve them are still named here for a site without the
+   database.
 
-   ---------------------------------------------------------------------------
-   A word on CORS, because it decides how these calls are shaped.
-
-   Power Automate replies from logic.azure.com, so every call here is
-   cross-origin, and two separate things have to go right.
-
-   First, the request has to arrive. A POST carrying Content-Type
-   application/json makes the browser send a preflight OPTIONS first, and an
-   HTTP-request trigger restricted to POST answers that with a 405 the browser
-   treats as a refusal — the flow never sees the real request. So every body
-   below goes out as text/plain, which is a "simple" content type the browser
-   sends without a preflight. The body is still JSON; the flow just has to
-   parse it with json(triggerBody()) instead of reading the trigger's parsed
-   output. The setup guide spells that out.
-
-   Second, the reply has to be readable, and only the flow can permit that, by
-   returning an Access-Control-Allow-Origin header from its Response action.
-   `projects` cannot work without it.
-
-   `file` is the exception: nothing in the app needs its reply, only SharePoint
-   does. So when the reply is refused, it is sent again in no-cors mode, which
-   the browser delivers but will not let us read. The upload still lands; we
-   just cannot confirm it, and the app says exactly that rather than claiming a
-   success it has not seen.
+   Bodies go out as text/plain, JSON inside: the flows parse their input with
+   json(triggerBody()), and the function passes the body on as it came.
 --------------------------------------------------------------------------- */
 
 const FLOW_SETTINGS_KEY = 'variationCoverSheet:flows';
 
 const Flows = (() => {
-  const KEYS = ['projectsUrl', 'fileUrl', 'describeUrl', 'logReadUrl', 'logWriteUrl', 'openFileUrl', 'ratesUrl'];
-  const MAP_KEY = 'columnMap';   // saved alongside the URLs, same shape rules
-  let settings = load();
+  // The one thing still kept in this browser: a column mapping for a
+  // SharePoint register whose columns came through unrecognisable. Trigger
+  // URLs are not kept here any more (assets/api.js clears old ones).
+  const settings = load();
 
   function load(){
-    const blank = { projectsUrl: '', fileUrl: '', describeUrl: '',
-                    logReadUrl: '', logWriteUrl: '', openFileUrl: '', ratesUrl: '', columnMap: {} };
+    const out = { columnMap: {} };
     try {
-      const raw = localStorage.getItem(FLOW_SETTINGS_KEY);
-      if(!raw) return blank;
-      const parsed = JSON.parse(raw);
-      KEYS.forEach(k => { if(typeof parsed[k] === 'string') blank[k] = parsed[k].trim(); });
-      if(parsed[MAP_KEY] && typeof parsed[MAP_KEY] === 'object') blank.columnMap = parsed[MAP_KEY];
-      return blank;
-    } catch(e){ return blank; }
+      const parsed = JSON.parse(localStorage.getItem(FLOW_SETTINGS_KEY) || 'null');
+      if(parsed && parsed.columnMap && typeof parsed.columnMap === 'object') out.columnMap = parsed.columnMap;
+    } catch(e){}
+    return out;
   }
 
   function get(){ return Object.assign({}, settings); }
-
-  function save(next){
-    KEYS.forEach(k => { if(next[k] !== undefined) settings[k] = String(next[k] || '').trim(); });
-    if(next.columnMap !== undefined) settings.columnMap = next.columnMap || {};
-    try { localStorage.setItem(FLOW_SETTINGS_KEY, JSON.stringify(settings)); return true; }
-    catch(e){ return false; }
-  }
 
   // Counts a flow the site serves for us as configured, because to everything
   // that asks, it is.
@@ -89,9 +60,7 @@ const Flows = (() => {
   // guessing wrong.
   function transportError(err){
     if(err && err.name === 'TypeError'){
-      const e = new Error('The browser could not reach the flow. Either the flow\u2019s Response action is ' +
-        'not returning the Access-Control-Allow-Origin header (see the setup guide, step 6), the flow ' +
-        'is turned off, or you are offline.');
+      const e = new Error('The server could not be reached to call the flow \u2014 check the connection and try again.');
       e.cors = true;
       return e;
     }
@@ -156,19 +125,15 @@ const Flows = (() => {
     return (err.message || 'it did not work').replace(/\s+/g, ' ').trim();
   }
 
-  /* ---- the server-side proxy -------------------------------------------
-     When the site is deployed with netlify/functions/flow.js, the trigger URLs
-     live in Netlify's environment variables and never reach the browser. The
-     app then names the flow it wants instead of holding its URL.
-
-     This is asked once, on load, and the answer decides nothing permanent: a
-     flow the proxy cannot serve falls back to the URL box in Settings, and a
-     deployment with no function at all behaves exactly as it always did. So a
-     function that fails to deploy costs the feature, not the app. */
+  /* ---- the site's flow function ----------------------------------------
+     Asked once, on load, which flows this deployment holds a URL for. The
+     answer only decides what the app offers: a flow the site does not hold
+     is reported as not set up. It must not be able to hang the app, so it
+     gives up after a moment. */
   const PROXY_PATH = '/.netlify/functions/flow';
   let proxy = { available: false, configured: {} };
 
-  // Which flow each setting is called by the proxy.
+  // Which flow each feature is called by on the site.
   const PROXY_TARGETS = {
     projectsUrl: 'projects',
     fileUrl: 'file',
@@ -180,17 +145,12 @@ const Flows = (() => {
   };
 
   async function probeProxy(){
-    // Opened off the disk there is no server to ask, and asking costs a
-    // noticeable pause before the first screen.
-    if(location.protocol === 'file:') return proxy;
+    if(typeof Api === 'undefined' || !Api.available()) return proxy;
     try {
-      // The app waits for this before it draws anything, so it must not be able
-      // to hang. A site with no function answers 404 at once; a sick one might
-      // not answer at all, and that must cost a moment, not the app.
       const give_up = new AbortController();
-      const timer = setTimeout(() => give_up.abort(), 2500);
+      const timer = setTimeout(() => give_up.abort(), 4000);
       let res;
-      try { res = await fetch(PROXY_PATH, { method: 'GET', cache: 'no-store', signal: give_up.signal }); }
+      try { res = await apiFetch(PROXY_PATH, { method: 'GET', signal: give_up.signal }); }
       finally { clearTimeout(timer); }
       if(!res.ok) return proxy;
       const data = await res.json();
@@ -198,51 +158,24 @@ const Flows = (() => {
         proxy = { available: true, configured: data.configured };
       }
     } catch(e){
-      // no function deployed, or no network: both mean "carry on as before"
+      // no function deployed, or no network: the flows are reported as not set up
     }
     return proxy;
   }
 
-  // Does this flow go through the proxy? Only if the function is there AND that
-  // particular environment variable is actually set on the site.
+  // Does the site hold this flow's URL?
   function viaProxy(settingKey){
     const target = PROXY_TARGETS[settingKey];
     return !!(proxy.available && target && proxy.configured[target]);
   }
 
-  function proxyUrl(settingKey){
+  function endpointFor(settingKey){
     return PROXY_PATH + '?target=' + encodeURIComponent(PROXY_TARGETS[settingKey]);
   }
 
-  /* Every flow call goes through here. Three places a URL can come from, most
-     specific first:
-
-       1. the site's own function — the URL never reaches the browser
-       2. a URL pasted into Settings — this browser only, so it is the way to
-          point one flow somewhere else without redeploying for everybody
-       3. a URL built into the app — assets/flow-urls.js, the same for everyone
-          who opens the site, and the reason most people paste nothing
-
-     Built-in comes last so that a deliberate override in front of you always
-     wins over what the build happened to ship with. */
-  function endpointFor(settingKey){
-    if(viaProxy(settingKey)) return proxyUrl(settingKey);
-    if(settings[settingKey]) return settings[settingKey];
-    return FlowUrls.get(settingKey);
-  }
-
-  // Where a flow's URL is coming from, for anything that has to explain itself.
-  function sourceOf(settingKey){
-    if(viaProxy(settingKey)) return 'site';
-    if(settings[settingKey]) return 'pasted';
-    if(FlowUrls.get(settingKey)) return 'builtin';
-    return 'none';
-  }
-
-  // Configured at all, by any route.
-  function configured(settingKey){
-    return sourceOf(settingKey) !== 'none';
-  }
+  // Where a flow's URL comes from: the site, or nowhere.
+  function sourceOf(settingKey){ return viaProxy(settingKey) ? 'site' : 'none'; }
+  function configured(settingKey){ return viaProxy(settingKey); }
 
   function proxyState(){
     return { available: proxy.available, configured: Object.assign({}, proxy.configured) };
@@ -259,9 +192,8 @@ const Flows = (() => {
   async function post(url, payload){
     let res;
     try {
-      res = await fetch(url, {
+      res = await apiFetch(url, {
         method: 'POST',
-        // text/plain, not application/json — see the CORS note at the top
         headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
         body: JSON.stringify(payload)
       });
@@ -508,61 +440,15 @@ const Flows = (() => {
      Filing the PDF
      --------------------------------------------------------------------- */
 
-  // Falling back to no-cors means sending the same PDF a second time. That is
-  // acceptable once, to find out whether this flow's reply is readable; doing
-  // it on every variation would double every upload for the whole life of a
-  // misconfigured flow. So the verdict is remembered per URL, and a flow known
-  // to be unreadable is written to blind from the start.
-  //
-  // Keyed by URL, so regenerating the trigger key or fixing the Response
-  // headers and pasting the new URL starts the question over.
-  const BLIND_KEY = 'variationCoverSheet:blindFlows';
-
-  function blindUrls(){
-    try { return JSON.parse(localStorage.getItem(BLIND_KEY) || '[]') || []; }
-    catch(e){ return []; }
-  }
-  function isBlind(url){ return blindUrls().indexOf(url) !== -1; }
-  function markBlind(url){
-    const list = blindUrls();
-    if(list.indexOf(url) !== -1) return;
-    list.push(url);
-    try { localStorage.setItem(BLIND_KEY, JSON.stringify(list.slice(-10))); } catch(e){}
-  }
-
-  // The same request, sent blind. no-cors means the browser will not show us
-  // the reply, but it does still deliver the body to the flow.
-  function postBlind(url, payload){
-    return fetch(url, {
-      method: 'POST',
-      mode: 'no-cors',
-      headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-      body: JSON.stringify(payload)
-    });
-  }
-
-  // Returns 'confirmed' when the flow answered, or 'sent' when the browser
-  // delivered it blind. Never claims more than it knows.
+  // Returns 'confirmed' when the flow answered.
   async function fileVariation(payload){
-    const url = endpointFor('fileUrl');
-    if(!url){
+    if(!configured('fileUrl')){
       const err = new Error('This app has no filing flow set up — tell whoever set it up.');
       err.unconfigured = true;
       throw err;
     }
-    if(isBlind(url)){
-      await postBlind(url, payload);
-      return { status: 'sent' };
-    }
-    try {
-      const data = await postJson(url, payload);
-      return { status: 'confirmed', response: data };
-    } catch(err){
-      if(!err.cors) throw err;
-      markBlind(url);
-      await postBlind(url, payload);
-      return { status: 'sent', firstTime: true };
-    }
+    const data = await postJson(endpointFor('fileUrl'), payload);
+    return { status: 'confirmed', response: data };
   }
 
   /* ---------------------------------------------------------------------
@@ -783,15 +669,8 @@ const Flows = (() => {
       err.unconfigured = true;
       throw err;
     }
-    try {
-      const data = await postJson(endpointFor('logWriteUrl'), payload);
-      return { status: 'confirmed', response: data };
-    } catch(err){
-      if(!err.cors) throw err;
-      markBlind(endpointFor('logWriteUrl'));
-      await postBlind(endpointFor('logWriteUrl'), payload);
-      return { status: 'sent' };
-    }
+    const data = await postJson(endpointFor('logWriteUrl'), payload);
+    return { status: 'confirmed', response: data };
   }
 
   /* ---------------------------------------------------------------------
@@ -945,7 +824,7 @@ const Flows = (() => {
     return String(text).trim();
   }
 
-  return { get, save, has, plainMessage, probeProxy, proxyState, viaProxy, sourceOf, builtIn: FlowUrls.get,
+  return { get, has, plainMessage, probeProxy, proxyState, viaProxy, sourceOf, PROXY_TARGETS,
            getProjects, fileVariation, describe, openVariationFile, unwrapFile, getAgreedRates,
            listLog, listStateLog, getLog, writeLog, sameRef, rowStatus, rowValue, isDeleted, STATUS_NAMES, LOG_ALIASES,
            normaliseProject, normaliseLogRow, extractRows, inDb, describeRow, describeRows, normKey,

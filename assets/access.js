@@ -14,19 +14,19 @@
      offices   every office ("*"), or a chosen few
      projects  per office: every project in it ("*"), or a chosen few
 
-   Nothing is restricted until at least one profile is an admin, so the day
-   this goes live nobody is locked out -- the first job is to make yourself an
-   admin. A copy opened from this computer (no sign-in) is never restricted.
+   THE SERVER DECIDES. netlify/lib/access.js holds the same rules and is the
+   one that counts: every request to the data and flow functions is checked
+   there against the profile found by the email on the person's verified
+   Microsoft token. The profile here is the server's answer to "who am I", and
+   this copy of the rules only decides which buttons and screens to show.
+   Changing anything in this file in a browser changes what that browser
+   shows, never what the server lets it do.
 
-   What a person sees is narrowed in assets/db.js, where every read and write
-   goes: projects and variations they have no access to are never returned,
-   and a save they are not allowed is refused there.
+   Administrators are the profiles set to admin, plus everyone named in the
+   ADMIN_EMAILS environment variable on Netlify.
 
-   HOW FAR THIS GOES. This decides what the app shows and does. It is not a
-   lock on the database: the database answers anyone holding the app's
-   publishable key, which is in the page. Keeping someone out of the data
-   itself needs Supabase sign-in tied to Microsoft and row-level policies per
-   person -- see docs/PERMISSIONS.md.
+   A copy opened from the disk has no server and no data, and is not
+   restricted.
 ============================================================================ */
 
 const Access = (function(){
@@ -44,28 +44,15 @@ const Access = (function(){
   // called once, by boot.js, before the app starts
   async function load(){
     me = null; enforced = false; problem = '';
-    const who = email();
-    if(!who || !dbOn()) return;          // local copy, or no database: nothing to enforce against
+    if(!email() || !dbOn()) return;      // a copy with no sign-in or no server: nothing to enforce against
+    enforced = true;
     try {
-      let profile = await AxisDb.getUser(who);
-      if(!profile){
-        // a first sign-in gets what new people are set to get
-        const start = (await AxisDb.getSetting('new_user')) || {};
-        await AxisDb.addUser({ email: who, name: window.AXIS_USER.name || '',
-          level: LEVELS.indexOf(start.level) !== -1 ? start.level : 'none',
-          offices: Array.isArray(start.offices) ? start.offices : [], projects: {} });
-        profile = await AxisDb.getUser(who);
-      } else {
-        AxisDb.touchUser(who, window.AXIS_USER.name || profile.name).catch(() => {});
-      }
-      enforced = await AxisDb.hasAdmin();
-      me = profile;
+      me = await AxisDb.myProfile();
     } catch(err){
       console.error(err);
       // the profile could not be read: show nothing rather than everything
       problem = err.message || 'Your access could not be checked.';
-      enforced = true;
-      me = { email: who, level: 'none', offices: [], projects: {} };
+      me = { email: email(), level: 'none', offices: [], projects: {} };
     }
   }
 

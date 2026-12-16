@@ -26,10 +26,10 @@ administrators only.
 
 ## Setting it up
 
-1. Sign in, open **Settings → Administrator settings** (password), **Permissions**.
-2. Pick yourself and make yourself **Administrator**. Until somebody is an
-   administrator nothing is restricted, so nobody is locked out the day this
-   goes live; saving the first administrator switches it on.
+1. Put your email in the Netlify environment variable `ADMIN_EMAILS`
+   (comma-separated for more than one) and redeploy. Anyone listed there is
+   always an administrator, so nobody can be locked out.
+2. Sign in, open **Settings → Administrator settings → Permissions**.
 3. Everyone else appears once they have signed in. Pick each one, give them a
    level, offices and projects, and save. They get it the next time they open
    or reload the app.
@@ -38,8 +38,11 @@ administrators only.
 
 ## How far it goes
 
-These permissions decide what the app shows and what it will save. They are
-not a lock on the database itself: the database answers anyone holding the
-app's publishable key, which is in the page. Making the database refuse
-people needs Supabase sign-in linked to Microsoft (Entra) and row-level
-policies per person — a further step, if it is ever wanted.
+The server enforces these permissions. Every request goes through a Netlify
+function that checks the person's Microsoft token and their profile before it
+reads or writes anything. The browser can't get around this, because the
+database refuses everyone except that function. Hiding buttons in the app is
+only for convenience. See [SECURITY.md](SECURITY.md).
+
+Nobody becomes an administrator automatically. The setting for people signing
+in for the first time can only be editor, view only or no access.

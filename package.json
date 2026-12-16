@@ -2,12 +2,18 @@
   "name": "variation-cover-sheet",
   "version": "1.0.0",
   "private": true,
-  "description": "Variation cover sheet generator — static files, no build step. This file exists only for tools/md-to-docx.js, which is the one thing here that needs a package.",
+  "description": "Variation cover sheet generator. The site itself is static files with no build step; this package is for the Netlify functions (jose checks the Microsoft sign-in token) and for tools/md-to-docx.js.",
   "scripts": {
     "docs": "node tools/md-to-docx.js",
-    "password": "node tools/set-settings-password.js"
+    "test": "node --test tests/*.test.js"
   },
   "devDependencies": {
     "docx": "^9.7.1"
+  },
+  "dependencies": {
+    "jose": "^5.10.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

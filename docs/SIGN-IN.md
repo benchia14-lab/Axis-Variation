@@ -113,34 +113,22 @@ stay, but `redirect.html` is now the one that matters.
 
 ## What it does and does not stop
 
-**It stops people using the app.** Without a live Axis session, the app's
-scripts and data are never even requested.
+**It stops people using the app, and using the data and flows without it.**
+After sign-in the browser asks Microsoft for an access token for this app's API
+(`api://<client id>/access_as_user`). Every call to the database or a flow goes
+through a Netlify function that checks that token and the person's permissions.
+Without a valid token the function returns 401. The flow trigger URLs and the
+Supabase key are on the server only, never in the page. See
+[SECURITY.md](SECURITY.md).
 
-**It does not stop people downloading the files.** Netlify serves any file to
-anyone who asks for its exact path; the gate runs in the browser. So the rule
-is that **nothing sensitive goes in deployed files**. In this app that matters
-for two things:
+**It doesn't stop people downloading the app's own files.** Netlify serves any
+file to anyone who asks for its exact path; the gate runs in the browser. So
+nothing sensitive goes in deployed files. The build scripts refuse to build if
+a trigger URL or Supabase key turns up. The master schedule of rates
+(`assets/schedule-of-rates.js`) is still readable by anyone with the path.
 
-- **The flow URLs built into `assets/flow-config.js`.** A Power Automate
-  trigger set to *Anyone* is authenticated by the `sig=` in its URL alone, so a
-  built-in URL is a flow anyone holding the file can run. They were built in
-  deliberately so nobody has to paste them. To close it, keep them on the server
-  ([FLOW-URLS-ON-THE-SERVER.md](FLOW-URLS-ON-THE-SERVER.md)) **and** make the
-  function check the caller (below), or move the flows to Microsoft Graph called
-  as the signed-in user.
-- **The master schedule of rates** (`assets/schedule-of-rates.js`) and the
-  offices' letterhead details, which anyone with the path can read.
-
-**The Netlify function does not check who is calling.** `/.netlify/functions/flow`
-forwards to the flows without verifying the caller's Entra token, so the
-browser sign-in does not protect it. Before relying on it, it needs to verify
-an Entra access token: signature against the tenant's keys, issuer (tenant
-`e52a9a87-…`), audience and expiry. That needs an API scope on the app
-registration for the app to request a token for.
-
-For a true server-side gate, host on Azure Static Web Apps with Entra
-authentication (`"allowedRoles": ["authenticated"]` on `/*`), or put a Netlify
-Edge Function in front that validates the token before serving anything.
+The app registration needs the `access_as_user` scope exposed, v2 access tokens
+and admin consent. Steps are in [SECURITY.md](SECURITY.md).
 
 ## The icon
 

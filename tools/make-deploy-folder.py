@@ -17,8 +17,8 @@ The site carries the Internal Tool Sign-In Standard's files (login, redirect,
 auth.js, boot.js and the rest): index.html loads nothing of the app until
 boot.js has confirmed a live Axis session, so a folder missing any of them is
 not deployable. It also carries _headers (the security headers), _redirects
-and robots.txt, and netlify/functions/flow.js, which can hold the Power
-Automate trigger URLs so nobody pastes them.
+and robots.txt, and the Netlify functions (netlify/functions and the shared
+netlify/lib), which are the app's only way to its data and its flows.
 
 The site is deployed by hand — Netlify is not linked to the repository — so what
 goes live is whatever folder someone drags. This builds that folder so it holds
@@ -28,11 +28,10 @@ Everything in the dragged folder is published at a public web address. The
 repository also holds setup guides, the fill-in workbooks and these tools, and
 none of that belongs on the open web, so none of it is copied.
 
-The one file worth knowing about is assets/settings-password.js: the salt and
-hash of the Settings password. It is copied as it stands, so a folder built from
-an unlocked checkout deploys an unlocked site. Set the password in the app
-(Settings -> C) or with tools/set-settings-password.js before building, or drop
-the downloaded file into the built folder afterwards.
+Nothing secret goes into either folder, and nothing here reads one from the
+environment: the flow URLs and the database key are read at runtime by the
+functions, from the site's environment variables. The build checks the output
+for anything that looks like a credential and stops if it finds one.
 """
 import argparse
 import shutil
@@ -45,6 +44,7 @@ NAME = 'variation-coversheet'
 # Exactly what index.html loads, and the note that travels with it.
 DIRS = ['assets', 'vendor']
 FUNCTIONS = Path('netlify') / 'functions'
+FUNCTION_LIB = Path('netlify') / 'lib'
 
 # The Internal Tool Sign-In Standard's files, which sit beside index.html in the
 # site root (the redirect URI is <origin>/redirect.html). Without them the app
@@ -77,6 +77,8 @@ def add_functions(folder):
     if not src.is_dir():
         sys.exit('missing: %s/' % FUNCTIONS)
     shutil.copytree(src, folder / FUNCTIONS)
+    if (ROOT / FUNCTION_LIB).is_dir():
+        shutil.copytree(ROOT / FUNCTION_LIB, folder / FUNCTION_LIB)
 
 
 def add_sign_in(folder):
@@ -112,7 +114,19 @@ def fresh(folder):
     return folder
 
 
-def build_multi(out_dir, flow_config=None, settings_password=None):
+def no_secrets(folder):
+    """Nothing the site serves may carry a trigger URL or a database key."""
+    import re
+    pattern = re.compile(r'sig=[A-Za-z0-9_-]{10,}|sb_(?:secret|publishable)_[A-Za-z0-9_-]{10,}')
+    for f in folder.rglob('*'):
+        if f.is_file() and f.suffix in ('.html', '.js', '.json', '.css', '.txt', '.webmanifest'):
+            found = pattern.search(f.read_text(encoding='utf-8', errors='ignore'))
+            if found:
+                sys.exit('%s contains what looks like a credential (%s...) — not building'
+                         % (f.relative_to(folder), found.group(0)[:12]))
+
+
+def build_multi(out_dir):
     """The app as separate files."""
     folder = fresh(out_dir / NAME)
     shutil.copy2(ROOT / 'index.html', folder / 'index.html')
@@ -121,41 +135,25 @@ def build_multi(out_dir, flow_config=None, settings_password=None):
         if not src.is_dir():
             sys.exit('missing: %s/' % rel)
         shutil.copytree(src, folder / rel)
-    # An explicit file wins; otherwise the environment, which is how a Netlify
-    # build gets the values without them being in the repository.
     import importlib.util
     spec = importlib.util.spec_from_file_location('bsf', ROOT / 'build-single-file.py')
     bsf = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bsf)
-
-    for given, name, needle, from_env in [
-            (flow_config, 'flow-config.js', 'const FLOW_URLS', bsf.flow_config_from_env),
-            (settings_password, 'settings-password.js', 'const SETTINGS_LOCK', bsf.settings_password_from_env)]:
-        if given:
-            src = Path(given)
-            if not src.exists():
-                sys.exit('missing: %s' % given)
-            if needle not in src.read_text(encoding='utf-8'):
-                sys.exit('%s does not declare %s — wrong file?' % (given, needle.split()[1]))
-            shutil.copy2(src, folder / 'assets' / name)
-            continue
-        generated = from_env()
-        if generated:
-            (folder / 'assets' / name).write_text(generated, encoding='utf-8')
     # The same stamp the bundled build carries, so either shape answers "is the
     # right build deployed?" the same way.
-    (folder / 'assets' / 'build-info.js').write_text(bsf.build_info(flow_config), encoding='utf-8')
+    (folder / 'assets' / 'build-info.js').write_text(bsf.build_info(), encoding='utf-8')
 
     # The deploy note is not copied in: everything in this folder is published,
     # and it is a note for whoever deploys, not for the web.
     add_functions(folder)
     add_sign_in(folder)
     check_references(folder)
+    no_secrets(folder)
     return folder, shutil.make_archive(str(out_dir / (NAME + '-site')), 'zip',
                                        root_dir=str(out_dir), base_dir=NAME)
 
 
-def build_single(out_dir, flow_config=None, settings_password=None):
+def build_single(out_dir):
     """The whole app bundled into one index.html, to open from the disk.
 
     It carries no sign-in (the standard exempts a copy opened from the disk),
@@ -166,10 +164,6 @@ def build_single(out_dir, flow_config=None, settings_password=None):
     import subprocess
     cmd = [sys.executable, str(ROOT / 'build-single-file.py'),
            '--out', str(folder / 'index.html')]
-    if flow_config:
-        cmd += ['--flow-config', str(flow_config)]
-    if settings_password:
-        cmd += ['--settings-password', str(settings_password)]
     done = subprocess.run(cmd, cwd=str(ROOT), stdout=subprocess.DEVNULL)
     if done.returncode:
         # The bundler has already said what is missing; repeating a traceback
@@ -186,35 +180,15 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=str(ROOT / 'build'),
                     help='where to put the folders and zips (default: ./build)')
-    ap.add_argument('--flow-config', metavar='PATH',
-                    help='build with the trigger URLs from this flow-config.js. '
-                         'Keep it OUTSIDE the repository — this repository is public, '
-                         'and a committed copy publishes all five URLs.')
-    ap.add_argument('--settings-password', metavar='PATH',
-                    help='build with the administrator password from this '
-                         'settings-password.js, kept outside the repository likewise.')
     args = ap.parse_args()
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
 
-    # Checked before anything is built, because building clears the output
-    # folder first: a wrong path would otherwise destroy the last good build on
-    # its way to failing.
-    for given, needle, what in [(args.flow_config, 'const FLOW_URLS', 'FLOW_URLS'),
-                                (args.settings_password, 'const SETTINGS_LOCK', 'SETTINGS_LOCK')]:
-        if not given:
-            continue
-        src = Path(given)
-        if not src.exists():
-            sys.exit('missing: %s' % given)
-        if needle not in src.read_text(encoding='utf-8'):
-            sys.exit('%s does not declare %s — wrong file?' % (given, what))
-
     print('THE SITE (separate files, sign-in, the function) — this is what is deployed')
-    report(*build_multi(out, args.flow_config, args.settings_password))
+    report(*build_multi(out))
     print('')
-    print('OFFLINE COPY (one file, no sign-in) — open it from the disk; never deploy it')
-    report(*build_single(out, args.flow_config, args.settings_password))
+    print('OFFLINE COPY (one file, no sign-in, no data, no flows) — open it from the disk; never deploy it')
+    report(*build_single(out))
     print('')
     print('Netlify builds the site from the repository. To deploy by hand, drag the')
     print('variation-coversheet folder — not its contents — onto Netlify under Deploys.')

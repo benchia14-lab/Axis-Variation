@@ -50,40 +50,29 @@ anything else:
 > rebuilds from the repository and replaces it. If the site keeps "reverting",
 > this is why.
 
-### The URLs and the password come from the environment
+### Secrets come from the environment
 
-They are not in the repository — a repository is the wrong place for a
-credential, and this one was public until recently. The build reads them from
-the site's own settings instead.
-
-**Site configuration → Environment variables**, and set these seven:
+No credential is in the repository or the page. The Netlify functions read
+everything they need from the site's environment variables (**Site
+configuration → Environment variables**, Functions scope, **Contains secret
+values** ticked):
 
 | Variable | What goes in it |
 |---|---|
-| `GET_PROJECT_URL` | the Get projects trigger URL |
-| `FILE_PDF_URL` | the File the PDF trigger URL |
-| `VARIATION_LOG_READ_URL` | the Variation log read trigger URL |
-| `VARIATION_LOG_WRITE_URL` | the Variation log write trigger URL |
-| `WRITE_PROFESSIONALLY_URL` | the Write professionally trigger URL |
-| `OPEN_VARIATION_FILE_URL` | the Open a variation file trigger URL (optional — see VARIATION-FILES.md) |
-| `GET_AGREED_RATES_URL` | the Get agreed rates trigger URL (optional — see AGREED-RATES.md) |
-| `SETTINGS_PASSWORD_SALT` | the `salt` from your `settings-password.js` |
-| `SETTINGS_PASSWORD_HASH` | the `hash` from the same file |
+| `ENTRA_TENANT_ID` | the Axis tenant id |
+| `ENTRA_API_CLIENT_ID` | the app registration's client id |
+| `ADMIN_EMAILS` | emails that are always administrators |
+| `SUPABASE_URL` | the Supabase project address |
+| `SUPABASE_SECRET_KEY` | a Supabase secret key |
+| `GET_PROJECT_URL`, `FILE_PDF_URL`, `VARIATION_LOG_READ_URL`, `VARIATION_LOG_WRITE_URL`, `WRITE_PROFESSIONALLY_URL`, `OPEN_VARIATION_FILE_URL`, `GET_AGREED_RATES_URL` | the Power Automate trigger URLs |
 
-Tick **Contains secret values** on all seven. Then **Deploys → Trigger deploy →
-Clear cache and deploy site**.
-
-The build refuses to ship a URL that is not `https://` or that contains a quote
-or a line break, rather than writing something broken into the page. A missing
-variable is not an error — that flow is simply absent, and the build stamp on
-the Settings screen says how many of the five made it in.
+The full setup, in order, is in [SECURITY.md](SECURITY.md). After changing a
+variable, go to **Deploys → Trigger deploy → Clear cache and deploy site**.
 
 ### Checking it worked
 
-Open the site in a private window and go to **Settings**. The line at the top
-reads either *"All 5 Power Automate flows are built into this copy"* with the
-build time, or how many are missing. If it says 0, the variables are not set on
-the site or the deploy ran before they were.
+Sign in and check that projects load. Then open **Settings → Administrator
+settings → Power Automate flows**, which shows which flows the site can call.
 
 ### Deploying by hand instead
 
@@ -119,13 +108,9 @@ The builder also writes a zip of the folder, for sending to someone else to
 deploy. It refuses to build if anything `index.html` loads is missing, so a
 broken folder is caught before it is live rather than after.
 
-Changes that need a re-drag: the office register, the Settings password, and any
-change to the app itself. The flow URLs are not among them — those are typed
-into each person's browser and are not in the deployed files at all.
-
-The Settings password is the one change you can make without rebuilding
-anything: the app itself hands you the replacement to drag, in the shape your
-deployment needs. See [SETTINGS-PASSWORD.md](SETTINGS-PASSWORD.md).
+Changes that need a re-drag: the office register and any change to the app
+itself. Secrets are not among them; they live in Netlify's environment
+variables, and the folder must keep its `netlify/` subfolder (the functions).
 
 ### From Git
 
