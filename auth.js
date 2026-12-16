@@ -5,7 +5,9 @@
 // reader can use several processor cores, and that isolation cuts a popup off from the page that opened it.
 (function () {
   const cfg = window.APP_CONFIG;
-  const SCOPES = ["User.Read"];
+  // A token addressed to this app's own API, not to Microsoft Graph: the Netlify functions check it on every
+  // call (netlify/lib/auth.js). Needs "Expose an API" with the scope access_as_user on the app registration.
+  const SCOPES = ["api://" + cfg.clientId + "/access_as_user"];
 
   const msalApp = new msal.PublicClientApplication({
     auth: {
@@ -47,6 +49,27 @@
       return acc;
     } catch (e) {
       return null;
+    }
+  }
+
+  /**
+   * An access token for this app's API, for the Authorization header of every call to /.netlify/functions/*.
+   * Silent from the cache (MSAL refreshes it); when Microsoft needs the person to sign in again, the page goes to
+   * Microsoft and comes back, and this never resolves.
+   */
+  async function getToken(forceRefresh) {
+    await ready;
+    const acc = account();
+    if (!acc) { location.replace("login.html"); return new Promise(() => {}); }
+    try {
+      const result = await msalApp.acquireTokenSilent({ scopes: SCOPES, account: acc, forceRefresh: !!forceRefresh });
+      return result.accessToken;
+    } catch (e) {
+      if ((msal.InteractionRequiredAuthError && e instanceof msal.InteractionRequiredAuthError) || /interaction_required|login_required|consent_required/i.test((e && e.errorCode) || "")) {
+        await msalApp.acquireTokenRedirect({ scopes: SCOPES, account: acc });
+        return new Promise(() => {});
+      }
+      throw e;
     }
   }
 
@@ -92,5 +115,5 @@
     return "Sign-in failed: " + ((e && e.message) || code);
   }
 
-  window.AxisAuth = { validSession, signIn, finishRedirect, signOut, explain };
+  window.AxisAuth = { validSession, signIn, finishRedirect, signOut, explain, getToken };
 })();

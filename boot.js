@@ -1,8 +1,7 @@
 // Runs on index.html: nothing of the app loads until a valid Axis sign-in is confirmed.
 // (Axis Internal Tool Sign-In Standard - same pattern as the Invoice & Delivery Docket Matcher.)
 //
-// index.html holds only the page layout. The app's code and data (registers, rates, flow
-// settings, PDF tools) are loaded by this file, in this order, only after Microsoft confirms the
+// index.html holds only the page layout. The app's code and data (registers, rates, PDF tools) are loaded by this file, in this order, only after Microsoft confirms the
 // session.
 //
 // Keep this list in the same order the scripts used to be listed at the bottom of index.html.
@@ -17,19 +16,16 @@ const APP_SCRIPTS = [
   // start, and a preview is small work.
   'vendor/pdf.min.js',
   'vendor/pdf.worker.min.js',
-  'assets/settings-password.js',
-  'assets/settings-lock.js',
   'assets/logo.js',
   'assets/state-register.js',
-  'assets/flow-config.js',
-  'assets/flow-urls.js',
   'assets/build-info.js',
+  // every call to the server (the data and flow functions) goes through api.js, with the sign-in token
+  'assets/api.js',
   'assets/flows.js',
   'assets/scope-library.js',
   'assets/schedule-of-rates.js',
   'vendor/xlsx.mini.min.js',
   'assets/agreed-rates.js',
-  'assets/supabase-config.js',
   'assets/sharepoint-sites.js',
   'assets/db.js',
   'assets/access.js',

@@ -24,42 +24,27 @@ copies is the way this goes wrong.
 
 WHAT CHANGES, AND WHEN YOU NEED TO RE-DRAG
 ------------------------------------------
-assets/settings-password.js   the Settings password.
-                              Set it in the app: Settings -> D -> Create the
-                              file, then drop the download in here over the
-                              old one. Re-drag.
-
 assets/state-register.js      the per-office letterhead (section 1).
                               Settings -> B -> Export as file, paste the block
                               in. Re-drag.
 
 Everything else in here is the app itself. Re-drag after any change to it.
-
-The Power Automate flow URLs are NOT in this folder and never should be.
-
-netlify/functions/flow.js calls the flows on the browser's behalf, reading the
-URLs from this site's environment variables in Netlify. Set those under Site
-configuration -> Environment variables:
-
-    GET_PROJECT_URL           VARIATION_LOG_WRITE_URL
-    FILE_PDF_URL              WRITE_PROFESSIONALLY_URL
-    VARIATION_LOG_READ_URL
-
-Any you leave unset fall back to the URL box in Settings, which each person
-pastes once per device. Either way they are credentials: anyone holding one can
-run the flow, so they stay out of the repository and off the page.
+Keep the netlify/ folder: it holds the functions every request goes through.
 
 
-IF YOU LOCK YOURSELF OUT OF SETTINGS
-------------------------------------
-Open assets/settings-password.js in Notepad. Blank the two quoted values so
-they read
+SECRETS ARE NOT IN THIS FOLDER, AND NEVER SHOULD BE
+---------------------------------------------------
+The Power Automate trigger URLs, the Supabase secret key and the sign-in
+settings live only in this site's environment variables in Netlify (Site
+configuration -> Environment variables, Functions scope, secret):
 
-    salt: '',
-    hash: '',
+    ENTRA_TENANT_ID           ENTRA_API_CLIENT_ID       ADMIN_EMAILS
+    SUPABASE_URL              SUPABASE_SECRET_KEY
+    GET_PROJECT_URL           FILE_PDF_URL              WRITE_PROFESSIONALLY_URL
+    VARIATION_LOG_READ_URL    VARIATION_LOG_WRITE_URL
+    OPEN_VARIATION_FILE_URL   GET_AGREED_RATES_URL
 
-Save, re-drag the folder. Settings is open again and you can set a new
-password from inside it.
+See docs/SECURITY.md in the repository for the setup, in order.
 
 
 The full guides are in the repository under docs/, and as Word documents in

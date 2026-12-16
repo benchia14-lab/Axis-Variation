@@ -15,9 +15,9 @@ into the project's folder, through the *File the PDF* flow, as before.
 | The issued PDF | Filed by flow 2 | **Unchanged** — filed by flow 2 into the project's SharePoint folder |
 
 The Supabase project is **`jpodxbzhzgndujdaqldl`** (the same one as the other
-Axis apps). The app's address and publishable key are in
-`assets/supabase-config.js`; blank either and the app falls back to the
-SharePoint flows exactly as before.
+Axis apps). The browser never talks to Supabase directly. Everything goes through the
+`data` Netlify function, which holds the secret key (`SUPABASE_URL`,
+`SUPABASE_SECRET_KEY` in Netlify's environment). See [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -85,9 +85,7 @@ SharePoint.**
 
 Turn flows 1, 4, 5, 6 and 7 off in Power Automate once the import is done and
 the team is using the app (**My flows → … → Turn off**). Keep them, turned off,
-until you are sure nothing is missing. Their URLs can stay in
-`assets/flow-config.js`; the app no longer calls them, and Administrator
-settings hides their boxes.
+until you are sure nothing is missing. Their environment variables can stay set; the app no longer calls them.
 
 **SharePoint itself:** the project register and the Variation History list are
 no longer read or written. Keep them as a read-only archive, or delete them
@@ -98,18 +96,15 @@ PDFs are filed.
 
 ## Who can read and write it
 
-The same model as the other Axis apps in this Supabase project: the app's
-**publishable key** can read and write the `av_` tables and the `av-files`
-bucket (row-level security policies `av read …`, `av add …`, `av update …`).
-There is **no delete policy**: nothing can be deleted through the key —
-variations are marked deleted and projects made inactive.
+Only the `data` Netlify function. `supabase/security_lockdown.sql` removes
+every policy on the `av_` tables, takes away the anon and authenticated roles'
+access, and makes the `av-files` bucket private. The function uses the secret
+key and checks each person's Microsoft token and profile before it does
+anything. Files are read and written through signed links that last a few
+minutes.
 
-The publishable key is in the page, as it is in every Supabase web app, so the
-Microsoft sign-in stops people *using* the app but not someone who has the key
-calling Supabase directly. To close that, the policies need to require a
-signed-in user: Supabase's own sign-in with the Azure (Entra) provider, or a
-check on a Microsoft token in an edge function. That is a change for all the
-Axis apps sharing this project together, not this one alone.
+The function has no delete action. Variations are marked deleted and projects
+made inactive.
 
 ---
 

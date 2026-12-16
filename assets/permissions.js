@@ -1,14 +1,15 @@
 /* ============================================================================
    ADMINISTRATOR SETTINGS — the tabs, Permissions and Profiles
    ============================================================================
-   The administrator screen is a row of tabs: Power Automate flows, Password,
+   The administrator screen is a row of tabs: Power Automate flows,
    Deleted variations, Permissions, Profiles, Projects (assets/admin-projects.js),
    Import. The tab last open is
    remembered for the session.
 
    Profiles lists everyone who has signed in (av_users). Permissions sets, per
    person, their level and the offices and projects it covers -- see
-   assets/access.js for what each level allows and how it is applied.
+   assets/access.js for what each level allows. The server enforces it
+   (netlify/lib/access.js) and only lets an administrator change it.
 ============================================================================ */
 
 const Permissions = (function(){
@@ -96,10 +97,9 @@ const Permissions = (function(){
 
   function describeState(){
     const admins = people.filter(u => u.level === 'admin').length;
-    document.getElementById('perm-state').innerHTML = admins
-      ? '<b>Switched on.</b> ' + admins + ' administrator' + (admins === 1 ? '' : 's') + '; everyone else sees only what they are given here.'
-      : '<b>Not switched on yet.</b> Nobody is an Administrator, so everyone signed in can still see and do everything. ' +
-        'Make yourself an Administrator first — that switches it on.';
+    document.getElementById('perm-state').innerHTML = '<b>' + admins + ' administrator' + (admins === 1 ? '' : 's') + '.</b> ' +
+      'Everyone else sees and changes only what they are given here. The server checks this on every request. ' +
+      'People named in the site\'s ADMIN_EMAILS setting on Netlify are administrators whatever this says.';
   }
 
   async function loadPeople(){
@@ -231,7 +231,7 @@ const Permissions = (function(){
     if(!u) return;
     const admins = people.filter(x => x.level === 'admin');
     if(u.level === 'admin' && draft.level !== 'admin' && admins.length === 1 &&
-       !confirm(u.email + ' is the only Administrator. Without one, nothing is restricted for anybody. Go ahead?')) return;
+       !confirm(u.email + ' is the only Administrator here. Without one, only the people in the site\'s ADMIN_EMAILS setting can change permissions. Go ahead?')) return;
     if(u.email === myEmail() && u.level === 'admin' && draft.level !== 'admin' && admins.length > 1 &&
        !confirm('You are taking your own Administrator level away, and with it these settings. Go ahead?')) return;
     // the projects of offices no longer given, and empty "only these" lists, are not kept

@@ -227,7 +227,7 @@ function updateFilingNote(){
   if(!Flows.has('fileUrl')){
     filingNote.className = 'filing-note off';
     filingNote.innerHTML = '<strong>Not filing to SharePoint.</strong> Download PDF will save the file to ' +
-      'this computer only until the filing flow is added in Settings.';
+      'this computer only until the filing flow is set up on the site (Administrator settings → Power Automate flows).';
     return;
   }
   filingNote.className = 'filing-note';
@@ -366,7 +366,7 @@ async function loadProjects(){
     projectSelect.innerHTML = '<option value="">No project database</option>';
     projectSource.textContent = 'Not connected';
     projectStatus.textContent = 'This copy of the app is not connected to the project database, so the projects cannot be read. '
-      + 'Tell whoever set the app up (assets/supabase-config.js).';
+      + 'Open it from the website instead: a copy opened from this computer has no data.';
     projectStatus.className = 'status-line';
     setManualMode(true);
     updateFilingNote();
@@ -2349,113 +2349,52 @@ document.getElementById('reopened-new').addEventListener('click', () => {
    SETTINGS
    ========================================================================== */
 
-// Only two flows are left: everything else is kept in Supabase (assets/db.js).
-const flowInputs = {
-  fileUrl: document.getElementById('flow-file'),
-  describeUrl: document.getElementById('flow-describe')
-};
-Object.values(flowInputs).forEach(el => { el.dataset.placeholder = el.placeholder; });
 const flowsStatus = document.getElementById('flows-status');
 const statesStatus = document.getElementById('states-status');
 const stateEditorBody = document.getElementById('state-editor-body');
 
-// Names for the flows as the Settings labels call them, so the notice names
-// what someone is actually looking at.
-const FLOW_LABELS = {
-  fileUrl: 'File the PDF',
-  describeUrl: 'Write professionally'
-};
+/* Administrator settings -> Power Automate flows. Read-only: the trigger URLs
+   are kept in this site's environment variables on Netlify and never reach a
+   browser, so there is nothing here to paste or build in. This only shows
+   which flows the site holds a URL for (netlify/functions/flow.js answers
+   yes or no, never the URL). */
+const FLOW_ROWS = [
+  ['fileUrl', 'File the PDF', 'FILE_PDF_URL', 'Files the finished PDF in the project\'s SharePoint folder when someone clicks Download PDF.'],
+  ['describeUrl', 'Write professionally', 'WRITE_PROFESSIONALLY_URL', 'Optional. Without it, the button tidies the notes in the browser instead.'],
+  ['projectsUrl', 'Project register', 'GET_PROJECT_URL', ''],
+  ['logReadUrl', 'Variation log (read)', 'VARIATION_LOG_READ_URL', ''],
+  ['logWriteUrl', 'Variation log (write)', 'VARIATION_LOG_WRITE_URL', ''],
+  ['openFileUrl', 'Open a variation file', 'OPEN_VARIATION_FILE_URL', ''],
+  ['ratesUrl', 'Agreed schedule of rates', 'GET_AGREED_RATES_URL', '']
+];
 
-/* A deployment can hold the trigger URLs server-side (netlify/functions/flow.js).
-   Where it does, the box below is not what gets called, and saying so is the
-   difference between "this is blank, is it broken?" and "that one is handled". */
-/* The built-in URLs are read-only, which is the point — but a wrong one then
-   has no way back except rebuilding from source. This is the way back, and it
-   is behind the Settings password like everything else on this screen. It
-   lasts until Settings is left. */
-let urlsUnlocked = false;
-
-/* Whether the real URLs are on screen at all. Shown by default, as the
-   administrator asked; "Hide URLs" masks them for a shared screen.
-
-   WHAT THIS IS. It hides them in the interface. It does not hide them from the
-   page: they are in the deployed file, and anyone who can open the site can
-   read them in view-source. Stopping that is the server's job, not this
-   screen's — see docs/SIGN-IN.md. */
-// Shown in full by default: the administrator wants to see what is built in.
-let urlsRevealed = true;
-
-// Enough to tell which flow a URL belongs to and that something is set, with
-// nothing anyone could use.
-function maskUrl(url){
-  const text = String(url || '');
-  if(!text) return '';
-  const sigAt = text.indexOf('sig=');
-  const body = sigAt === -1 ? text : text.slice(0, sigAt + 4);
-  const head = body.length > 58 ? body.slice(0, 34) + '…' + body.slice(-20) : body;
-  const sigLength = sigAt === -1 ? 0 : text.length - sigAt - 4;
-  return head + (sigLength ? '•'.repeat(Math.min(sigLength, 24)) + '  (hidden)' : '  (hidden)');
-}
-
-function describeProxy(){
-  const note = document.getElementById('proxy-note');
-  const served = Object.keys(flowInputs).filter(k => Flows.viaProxy(k));
-
-  Object.keys(flowInputs).forEach(k => {
-    const box = flowInputs[k];
-    const field = box.closest('.field');
-    const source = Flows.sourceOf(k);
-    field.classList.toggle('field-served', source === 'site');
-    field.classList.toggle('field-builtin', source === 'builtin');
-    field.classList.toggle('field-masked', source === 'builtin' && !urlsRevealed);
-    // Locked, both of them. A URL the site serves is not what gets called, and
-    // one built into the app is the same for everybody — a stray keystroke in
-    // either box is a flow that stops working for reasons nobody can see.
-    box.readOnly = (source === 'site') || (source === 'builtin' && (!urlsRevealed || !urlsUnlocked));
-    // An empty box reads as broken even when everything is working, so every
-    // flow says where its URL comes from rather than leaving a blank one.
-    if(source === 'site'){
-      box.value = 'Called through this site — the URL is held in Netlify, not here.';
-    }else if(source === 'builtin'){
-      // Masked until an administrator asks for it. Once revealed, editing it
-      // overrides it for this browser only.
-      box.value = urlsRevealed ? Flows.builtIn(k) : maskUrl(Flows.builtIn(k));
-      box.placeholder = box.dataset.placeholder || box.placeholder;
-    }else{
-      box.placeholder = box.dataset.placeholder || box.placeholder;
-    }
-  });
-
-  const unlock = document.getElementById('flows-unlock');
-  const reveal = document.getElementById('flows-reveal');
-  const anyBuiltIn = Object.keys(flowInputs).some(k => Flows.sourceOf(k) === 'builtin');
-  reveal.hidden = !anyBuiltIn;
-  reveal.textContent = urlsRevealed ? 'Hide URLs' : 'Show URLs (admin)';
-  // Nothing to unlock while they are still hidden: editing a row of dots would
-  // only ever save a row of dots.
-  unlock.hidden = !anyBuiltIn || !urlsRevealed;
-  unlock.textContent = urlsUnlocked ? 'Lock again' : 'Unlock to change';
-
-  if(!served.length){ note.hidden = true; return; }
-  const missing = Object.keys(flowInputs).filter(k => !Flows.viaProxy(k));
-  document.getElementById('proxy-note-detail').textContent =
-    served.map(k => FLOW_LABELS[k]).join(', ')
-    + (served.length === 1 ? ' is' : ' are') + ' called through this site, which keeps the '
-    + 'trigger URLs off every browser. Nothing to paste for '
-    + (served.length === 1 ? 'it' : 'those') + '.'
-    + (missing.length ? ' Still pasted here: ' + missing.map(k => FLOW_LABELS[k]).join(', ') + '.' : '');
-  note.hidden = false;
-}
-
-/* The administrator screen. Everything here is shared by everyone using the
-   app, which is why it is one door further in than Settings. */
 function loadSettingsForm(){
-  const current = Flows.get();
-  Object.keys(flowInputs).forEach(k => { flowInputs[k].value = current[k] || ''; });
-  describeProxy();
-  flowsStatus.textContent = '';
-  flowsStatus.className = 'status-line';
+  const list = document.getElementById('flow-status-list');
+  const state = Flows.proxyState();
+  list.innerHTML = FLOW_ROWS.map(r => {
+    const [key, label, env, help] = r;
+    const inDb = Flows.inDb(key);
+    const on = Flows.viaProxy(key);
+    const verdict = inDb ? 'Not needed — kept in the database'
+      : on ? 'Set up' : state.available ? 'Not set up' : 'Could not be checked';
+    const cls = inDb ? 'flow-db' : on ? 'flow-on' : 'flow-off';
+    return '<li class="flow-row ' + cls + '"><span class="flow-name">' + escapeHtml(label) + '</span>' +
+      '<span class="flow-verdict">' + escapeHtml(verdict) + '</span>' +
+      '<code class="flow-env">' + escapeHtml(env) + '</code>' +
+      (help && !inDb ? '<span class="flow-help">' + escapeHtml(help) + '</span>' : '') + '</li>';
+  }).join('');
+  flowsStatus.textContent = state.available ? ''
+    : 'The site\'s flow function did not answer, so whether each flow is set up could not be checked.';
+  flowsStatus.className = state.available ? 'status-line' : 'status-line err';
 }
+
+document.getElementById('flows-recheck').addEventListener('click', async () => {
+  flowsStatus.textContent = 'Checking…';
+  flowsStatus.className = 'status-line';
+  await Flows.probeProxy();
+  loadSettingsForm();
+  updateFilingNote();
+});
 
 /* The ordinary Settings screen: the office register. One entry per office or
    brand, closed to a line until it is opened, with everything its letterhead
@@ -2614,53 +2553,6 @@ async function refreshOffices(){
   } catch(e){ console.warn(e); }
 }
 
-/* ---- showing the real URLs ------------------------------------------------
-   No second password here: this whole screen is already behind one, and asking
-   again for something you have just proved is friction pretending to be
-   security. The toggle is for shoulders and shared screens — it keeps the URLs
-   off the display until you actually want to look at them. */
-function setRevealed(on){
-  urlsRevealed = on;
-  if(!on) urlsUnlocked = false;
-  loadSettingsForm();
-}
-
-document.getElementById('flows-reveal').addEventListener('click', () => {
-  setRevealed(!urlsRevealed);
-});
-
-document.getElementById('flows-unlock').addEventListener('click', () => {
-  if(!urlsUnlocked && !confirm(
-      'These URLs are built into the app and are the same for everyone using it.\n\n' +
-      'Changing one here only changes it in your browser. To change it for everybody, ' +
-      'edit it and then use "Build the URLs in" below, and deploy what that gives you.\n\n' +
-      'Unlock them?')) return;
-  urlsUnlocked = !urlsUnlocked;
-  loadSettingsForm();
-});
-
-document.getElementById('flows-save').addEventListener('click', () => {
-  const next = {};
-  // A box the site serves holds an explanation, not a URL. Saving that would
-  // store a sentence where a URL belongs and break the flow the day the site
-  // stopped serving it.
-  Object.keys(flowInputs).forEach(k => {
-    if(Flows.viaProxy(k)) return;                     // the box holds an explanation
-    if(Flows.sourceOf(k) === 'builtin' && !urlsRevealed) return;   // a mask, not a URL
-    const typed = flowInputs[k].value.trim();
-    // Saving a box that is only showing what the build already carries would
-    // pin this browser to today's URL and quietly ignore the next deploy.
-    next[k] = (typed && typed === Flows.builtIn(k)) ? '' : typed;
-  });
-  const ok = Flows.save(next);
-  if(typeof VariationFile !== 'undefined') VariationFile.sync();
-  flowsStatus.textContent = ok
-    ? 'Saved to this browser.'
-    : 'Could not save — this browser is blocking local storage, so the URLs will be forgotten when the tab closes.';
-  flowsStatus.className = ok ? 'status-line ok' : 'status-line err';
-  updateFilingNote();
-});
-
 document.getElementById('states-save').addEventListener('click', async () => {
   const edited = readStateEditor();
   const button = document.getElementById('states-save');
@@ -2670,7 +2562,7 @@ document.getElementById('states-save').addEventListener('click', async () => {
     statesStatus.className = 'status-line';
     try {
       const list = edited.map(r => ({ code: r.code, details: StateRegister.changes(r) }));
-      await AxisDb.saveOffices(list, (window.AXIS_USER && window.AXIS_USER.name) || '');
+      await AxisDb.saveOffices(list);
       StateRegister.setShared(list.map(o => Object.assign({}, o.details, { code: o.code })));
       StateRegister.clear();
       loadRegisterForm();
@@ -2711,8 +2603,7 @@ document.getElementById('states-reset').addEventListener('click', async () => {
     : 'Discard this browser’s edits and go back to the values in assets/state-register.js?')) return;
   if(db){
     try {
-      await AxisDb.saveOffices(StateRegister.shipped().map(r => ({ code: r.code, details: {} })),
-        (window.AXIS_USER && window.AXIS_USER.name) || '');
+      await AxisDb.saveOffices(StateRegister.shipped().map(r => ({ code: r.code, details: {} })));
       StateRegister.setShared([]);
     } catch(err){
       statesStatus.textContent = 'Not reset — ' + err.message;
@@ -2748,151 +2639,15 @@ function showPicker(){
 }
 
 /* ---------------------------------------------------------------------------
-   Building the flow URLs into the app
+   Settings and Administrator settings: administrators only
 
-   The URLs have to live somewhere the browser can read, and on a static site
-   that means inside what gets deployed. This takes the two flow boxes
-   and hands back a copy of the app carrying them, in whichever shape this
-   deployment uses — the same job the password button does, and for the same
-   reason: there is no build step here to do it for us.
+   There is no Settings password any more. A shared password could not be
+   traced to a person, and its hash was published in the page. Who is an
+   administrator is decided by the server from the person's Microsoft sign-in
+   (netlify/lib/access.js), and the server checks it again on every
+   administrator action; hiding these screens from everyone else is only a
+   convenience on top of that.
 --------------------------------------------------------------------------- */
-const urlsStatus = document.getElementById('urls-status');
-const urlsNext = document.getElementById('urls-next');
-const urlsSteps = document.getElementById('urls-next-steps');
-
-function describeBuiltIn(){
-  const built = Object.keys(flowInputs).filter(k => !!Flows.builtIn(k));
-  document.getElementById('urls-current').textContent = built.length
-    ? built.length + ' of ' + Object.keys(flowInputs).length + ' URLs ' + (built.length === 1 ? 'is' : 'are') + ' built into this copy of the app: '
-      + built.map(k => FLOW_LABELS[k]).join(', ') + '. Everyone opening this site uses them.'
-    : 'No URLs are built into this copy — everyone has to paste their own, or the site has to serve them.';
-}
-
-function showUrlSteps(forPage){
-  urlsSteps.innerHTML = '';
-  const steps = forPage
-    ? ['The download is a complete copy of this site with the URLs in it, named <code>index.html</code>.',
-       'Netlify → your site → <strong>Deploys</strong> → drag that <code>index.html</code> onto the drop zone.',
-       'If you deploy a folder, put the file in the folder first, keeping <code>netlify/</code> beside it.']
-    : ['Open the <code>assets</code> folder of the folder you drag onto Netlify.',
-       'Move the downloaded <code>flow-config.js</code> in there, replacing the one already present.',
-       'Netlify → your site → <strong>Deploys</strong> → drag the whole folder onto the drop zone.'];
-  steps.forEach(s => {
-    const li = document.createElement('li');
-    li.innerHTML = s;
-    urlsSteps.appendChild(li);
-  });
-  urlsNext.hidden = false;
-}
-
-// What is on screen in section A, which is what gets built in. A box the site
-// serves holds an explanation rather than a URL, so its built-in value is kept
-// instead of that sentence.
-function urlsFromForm(){
-  const out = {};
-  Object.keys(flowInputs).forEach(k => {
-    // A box showing a mask, or an explanation, holds no URL. Keep what is
-    // already built in rather than baking the dots into the next build.
-    const masked = Flows.sourceOf(k) === 'builtin' && !urlsRevealed;
-    out[k] = (Flows.viaProxy(k) || masked) ? Flows.builtIn(k) : flowInputs[k].value;
-  });
-  return out;
-}
-
-async function buildUrlsIn(urls){
-  let source;
-  try{
-    source = FlowUrls.fileSource(urls);        // validates every one of them
-  }catch(e){
-    urlsStatus.textContent = e.message;
-    urlsStatus.className = 'status-line err';
-    return false;
-  }
-  try{
-    if(isBundledPage()){
-      await rewriteDeployedPage(URLS_DECLARATION, declarationOnly(source, 'const FLOW_URLS'), 'flow URL');
-      showUrlSteps(true);
-    }else{
-      download(source, 'flow-config.js', 'text/javascript');
-      showUrlSteps(false);
-    }
-  }catch(e){
-    urlsStatus.textContent = e.message;
-    urlsStatus.className = 'status-line err';
-    return false;
-  }
-  return true;
-}
-
-document.getElementById('urls-build').addEventListener('click', async () => {
-  urlsNext.hidden = true;
-  const urls = urlsFromForm();
-  const count = FlowUrls.KEYS.filter(k => String(urls[k] || '').trim()).length;
-  if(!count){
-    urlsStatus.textContent = 'Both flow boxes are empty — there is nothing to build in. '
-      + 'Paste the URLs up there first.';
-    urlsStatus.className = 'status-line err';
-    return;
-  }
-  urlsStatus.textContent = 'Building…';
-  urlsStatus.className = 'status-line';
-  if(await buildUrlsIn(urls)){
-    urlsStatus.textContent = 'Downloaded, with ' + count + ' URL' + (count === 1 ? '' : 's')
-      + ' built in. Nothing has changed until you deploy it.';
-    urlsStatus.className = 'status-line ok';
-  }
-});
-
-document.getElementById('urls-strip').addEventListener('click', async () => {
-  if(!confirm('Build a copy with no URLs in it? Once deployed, everyone has to paste their own again.')) return;
-  urlsNext.hidden = true;
-  const blank = {};
-  FlowUrls.KEYS.forEach(k => { blank[k] = ''; });
-  if(await buildUrlsIn(blank)){
-    urlsStatus.textContent = 'Downloaded with no URLs in it. Nothing has changed until you deploy it.';
-    urlsStatus.className = 'status-line ok';
-  }
-});
-
-/* ---------------------------------------------------------------------------
-   Settings password gate
-
-   Settings holds the flow URLs and the office register, so it is not something
-   a site visitor or a colleague should wander into. The check lives in
-   assets/settings-lock.js; with no password set there it passes straight
-   through and Settings behaves exactly as it always did.
-
-   The unlock is remembered for the browser session only — closing the tab locks
-   it again — and is keyed to the hash itself, so changing the password shuts out
-   anyone who was already inside.
---------------------------------------------------------------------------- */
-const UNLOCK_KEY = 'vcs-settings-unlocked';
-const adminGate = document.getElementById('admin-gate');
-const adminBody = document.getElementById('admin-body');
-const gatePassword = document.getElementById('admin-password');
-const gateStatus = document.getElementById('admin-gate-status');
-
-function adminUnlocked(){
-  if(!SettingsLock.isLocked()) return true;
-  try{
-    return sessionStorage.getItem(UNLOCK_KEY) === SettingsLock.fingerprint();
-  }catch(e){
-    // Private browsing can refuse sessionStorage. Then the password is asked
-    // for every time, which is inconvenient but never wrong.
-    return false;
-  }
-}
-
-function markUnlocked(){
-  try{ sessionStorage.setItem(UNLOCK_KEY, SettingsLock.fingerprint()); }catch(e){}
-}
-
-/* Settings is the ordinary screen: the office letterhead and nothing else.
-   Everything that decides how the app talks to Power Automate lives one door
-   further in, because it is shared by everyone using the app and nobody but the
-   administrator should be able to change it. */
-// Settings and Administrator settings are for administrators only, once
-// permissions are switched on (assets/access.js)
 const settingsAllowed = () => typeof Access === 'undefined' || Access.isAdmin();
 
 function showSettings(){
@@ -2903,214 +2658,12 @@ function showSettings(){
 
 function showAdmin(){
   if(!settingsAllowed()){ location.hash = ''; return; }
-  const open = adminUnlocked();
-  adminGate.hidden = open;
-  adminBody.hidden = !open;
-  if(open){
-    loadSettingsForm();
-    describePasswordState();
-    describeBuiltIn();
-    if(typeof Dashboard !== 'undefined') Dashboard.prepareBin();
-    if(typeof Permissions !== 'undefined') Permissions.prepare();
-    if(typeof Importer !== 'undefined') Importer.prepare();
-  }else{
-    // Never leave a typed password sitting in the field behind a Back.
-    gatePassword.value = '';
-    gateStatus.textContent = '';
-    gateStatus.className = 'status-line';
-  }
+  loadSettingsForm();
+  if(typeof Dashboard !== 'undefined') Dashboard.prepareBin();
+  if(typeof Permissions !== 'undefined') Permissions.prepare();
+  if(typeof Importer !== 'undefined') Importer.prepare();
   showOnly(viewAdmin);
-  if(!open) gatePassword.focus();
 }
-
-/* ---------------------------------------------------------------------------
-   Setting the password from inside Settings
-
-   The password has to end up in a file, because the app is static — there is no
-   server to remember it. So this makes the file and tells them where to put it.
-   The same thing tools/set-settings-password.js does, for anyone without Node,
-   which on a drag-and-drop deploy is everyone.
---------------------------------------------------------------------------- */
-const pwNew = document.getElementById('pw-new');
-const pwConfirm = document.getElementById('pw-confirm');
-const pwStatus = document.getElementById('pw-status');
-const pwNextPage = document.getElementById('pw-next-page');
-const pwNextFolder = document.getElementById('pw-next-folder');
-
-/* Two shapes get deployed and they need different things replaced.
-   The folder keeps its scripts in assets/, so one small file changes. The
-   single bundled file has everything inside it, and what gets dragged onto
-   Netlify is that one file — so the whole page has to be reissued. */
-function isBundledPage(){
-  return !document.querySelector('script[src]');
-}
-
-function describePasswordState(){
-  document.getElementById('pw-current').textContent = SettingsLock.isLocked()
-    ? 'A password is set on this deployment. Anyone opening Settings has to type it.'
-    : 'No password is set — Settings is open to anyone who finds the site.';
-  document.getElementById('pw-how').textContent = isBundledPage()
-    ? 'This site is deployed as one file. Setting a password means replacing that file, so what '
-      + 'downloads below is a complete copy of the site with the new password already in it. The '
-      + 'password itself is never in it — only a hash, which cannot be read back out.'
-    : 'This site is deployed as a folder. Setting a password means replacing one small file in it, '
-      + 'assets/settings-password.js. The password itself is never in that file — only a hash, '
-      + 'which cannot be read back out.';
-}
-
-function download(text, name, type){
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: type }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
-/* Only the real declarations, which the generated files hold and nothing else
-   writes. Each fileSource() builds the same text out of quoted fragments, so the
-   copies of these words living inside them cannot match these. */
-const LOCK_DECLARATION =
-  /const SETTINGS_LOCK = \{\s*salt: '[0-9a-f]*',\s*hash: '[0-9a-f]*',\s*iterations: \d+,?\s*\};/g;
-const URLS_DECLARATION =
-  /const FLOW_URLS = \{\s*projectsUrl: '[^']*',\s*fileUrl: '[^']*',\s*logReadUrl: '[^']*',\s*logWriteUrl: '[^']*',\s*describeUrl: '[^']*'(?:,\s*openFileUrl: '[^']*')?(?:,\s*ratesUrl: '[^']*')?,?\s*\};/g;
-
-// The declaration on its own, without the comment header the file also carries.
-function declarationOnly(source, keyword){
-  return source.slice(source.indexOf(keyword)).trim();
-}
-
-/* Reissue the whole page with something different built into it. The page is
-   fetched rather than read out of the DOM: the DOM has been changed by
-   everything that has happened since load, and serialising it would bake in
-   whatever is on screen — including, on this screen, the flow URLs. */
-async function rewriteDeployedPage(pattern, replacement, what){
-  let html;
-  try{
-    const res = await fetch(location.href, { cache: 'no-store' });
-    if(!res.ok) throw new Error('the server answered ' + res.status);
-    html = await res.text();
-  }catch(e){
-    throw new Error('Could not read this page back to copy it (' + e.message + '). '
-      + 'Opening the file straight off the disk stops that; try it on the website instead.');
-  }
-  const found = html.match(pattern);
-  if(!found || found.length !== 1){
-    throw new Error('This page does not look like one this button can rewrite — found '
-      + (found ? found.length : 0) + ' ' + what + ' blocks in it, expected exactly one.');
-  }
-  // A function replacement, not a string: a URL can contain $& and friends,
-  // which String.replace would otherwise treat as instructions.
-  download(html.replace(pattern, () => replacement), 'index.html', 'text/html');
-}
-
-async function offerReplacementPage(salt, hash, iterations){
-  await rewriteDeployedPage(
-    LOCK_DECLARATION,
-    declarationOnly(SettingsLock.fileSource(salt, hash, iterations), 'const SETTINGS_LOCK'),
-    'password');
-}
-
-function offerLockFile(salt, hash, iterations){
-  download(SettingsLock.fileSource(salt, hash, iterations), 'settings-password.js', 'text/javascript');
-}
-
-// Whichever this deployment needs. Resolves to the note to show next.
-async function offerPasswordChange(salt, hash, iterations){
-  if(isBundledPage()){
-    await offerReplacementPage(salt, hash, iterations);
-    return pwNextPage;
-  }
-  offerLockFile(salt, hash, iterations);
-  return pwNextFolder;
-}
-
-function hidePasswordNotes(){
-  pwNextPage.hidden = true;
-  pwNextFolder.hidden = true;
-}
-
-document.getElementById('pw-make').addEventListener('click', () => {
-  const entered = pwNew.value;
-  const again = pwConfirm.value;
-  hidePasswordNotes();
-  if(entered.length < 8){
-    pwStatus.textContent = 'Use at least 8 characters. The hash ships inside the page, so a short password can be guessed at offline — a few words you will remember beats a mangled one you will not.';
-    pwStatus.className = 'status-line err';
-    return;
-  }
-  if(entered !== again){
-    pwStatus.textContent = 'The two do not match.';
-    pwStatus.className = 'status-line err';
-    return;
-  }
-  pwStatus.textContent = 'Working…';
-  pwStatus.className = 'status-line';
-  // Same half-second of hashing the lock screen does, so give it a frame first.
-  requestAnimationFrame(() => setTimeout(async () => {
-    const salt = SettingsLock.makeSalt();
-    const iterations = SettingsLock.DEFAULT_ITERATIONS;
-    let note;
-    try{
-      note = await offerPasswordChange(salt, SettingsLock.derive(entered, salt, iterations), iterations);
-    }catch(e){
-      pwStatus.textContent = e.message;
-      pwStatus.className = 'status-line err';
-      return;
-    }
-    pwNew.value = '';
-    pwConfirm.value = '';
-    pwStatus.textContent = (note === pwNextPage ? 'index.html' : 'settings-password.js')
-      + ' downloaded. It is not in use yet.';
-    pwStatus.className = 'status-line ok';
-    note.hidden = false;
-  }, 0));
-});
-
-document.getElementById('pw-remove').addEventListener('click', async () => {
-  if(!confirm('Take the password off? Once you deploy what this downloads, anyone who finds the site can open Settings.')) return;
-  hidePasswordNotes();
-  let note;
-  try{
-    note = await offerPasswordChange('', '', SettingsLock.DEFAULT_ITERATIONS);
-  }catch(e){
-    pwStatus.textContent = e.message;
-    pwStatus.className = 'status-line err';
-    return;
-  }
-  pwStatus.textContent = 'Downloaded with no password in it. It is not in use until you deploy it.';
-  pwStatus.className = 'status-line ok';
-  note.hidden = false;
-});
-
-document.getElementById('admin-gate-form').addEventListener('submit', e => {
-  e.preventDefault();
-  const entered = gatePassword.value;
-  if(!entered){
-    gateStatus.textContent = 'Enter the password.';
-    gateStatus.className = 'status-line err';
-    return;
-  }
-  const button = document.getElementById('admin-unlock');
-  gateStatus.textContent = 'Checking…';
-  gateStatus.className = 'status-line';
-  button.disabled = true;
-  // Deliberately slow to verify — about half a second of hashing — so the
-  // browser has to be given a frame to paint "Checking…" before it blocks.
-  requestAnimationFrame(() => setTimeout(() => {
-    const ok = SettingsLock.verify(entered);
-    button.disabled = false;
-    if(!ok){
-      gatePassword.value = '';
-      gatePassword.focus();
-      gateStatus.textContent = 'That password is not right.';
-      gateStatus.className = 'status-line err';
-      return;
-    }
-    gatePassword.value = '';
-    markUnlocked();
-    showAdmin();
-  }, 0));
-});
 
 // route: { page: 'projects' } | { page: 'project', id } | { page: 'stage', stage }
 function openState(code, route){
@@ -3173,14 +2726,10 @@ document.getElementById('open-admin').addEventListener('click', () => {
 });
 
 document.getElementById('admin-back').addEventListener('click', () => {
-  urlsUnlocked = false;
-  urlsRevealed = true;
   location.hash = '#/settings';
 });
 
 document.getElementById('settings-back').addEventListener('click', () => {
-  urlsUnlocked = false;
-  urlsRevealed = true;
   location.hash = lastWorkHash || '';
 });
 

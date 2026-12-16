@@ -226,20 +226,14 @@ anyone who asks for it.
 3. **Put it online** — [docs/DEPLOY-NETLIFY.md](docs/DEPLOY-NETLIFY.md). Do this
    before the flows: they need the site's address baked into a CORS header.
 4. **Build the flows** — [docs/POWER-AUTOMATE-SETUP.md](docs/POWER-AUTOMATE-SETUP.md).
-5. **Paste the flow URLs** — Settings → Administrator settings → Power Automate flows: the two
-   boxes (File the PDF, Write professionally), then **Save endpoints**. Check it
-   by downloading a PDF and seeing it land in the project's folder.
-6. **Lock the administrator screen** — Settings → Administrator settings → Password →
-   **Create the file**, drop
-   the downloaded `settings-password.js` into `assets/`, deploy again. Optional,
-   and off until you set it. [docs/SETTINGS-PASSWORD.md](docs/SETTINGS-PASSWORD.md)
-   says what it does and does not protect.
+5. **Secure it** — expose the API scope in Entra, then put the sign-in, Supabase
+   and flow settings in Netlify's environment variables. Do this before
+   deploying. Steps in [docs/SECURITY.md](docs/SECURITY.md).
 
-Step 5 is per person per device unless the site holds the URLs for you — see
-[docs/FLOW-URLS-ON-THE-SERVER.md](docs/FLOW-URLS-ON-THE-SERVER.md), which puts
-them in Netlify's environment variables behind a small function so no browser
-ever sees one. Either way a Power Automate trigger URL is a credential and never
-goes near the repository.
+The browser holds no credential. Every database and flow call goes through a
+Netlify function that checks the person's Microsoft token and permissions. The
+trigger URLs and the Supabase secret key exist only in Netlify's environment
+and never go near the repository.
 
 ## It works with the flows missing
 
@@ -247,7 +241,7 @@ Every connection degrades on its own rather than taking the app with it.
 
 | Missing | What happens |
 |---|---|
-| The server-side function | Every flow falls back to the URL pasted in Settings, exactly as before |
+| The server-side functions | Nothing loads: the app needs them for data and flows |
 | Projects flow | The dropdown is replaced by a plain text field. Everything else is unchanged |
 | Filing flow | The PDF downloads as normal and says it wasn't filed |
 | The CORS header on the filing flow | The file is still delivered, blind; the app says to confirm it in SharePoint rather than naming the path |
@@ -273,12 +267,10 @@ index.html                markup for all four views
 assets/app.js             form, preview, pagination, filing, settings, routing
 assets/state-register.js  section 1 — the per-state letterhead rows
 assets/flows.js           the Power Automate client
-assets/settings-password.js  salt and hash of the Settings password, or empty
-assets/settings-lock.js   checks it; the half that never changes
+assets/api.js             sends every request to the server with the sign-in token
+assets/db.js              the data calls, by name
 assets/logo.js            default letterhead mark as a data URI
 assets/styles.css         styling, including the A4 page geometry
-assets/flow-config.js     flow URLs built into the deployment, or blank
-assets/flow-urls.js       reads them; the half that never changes
 login.html, login.js, redirect.html, redirect.js, auth.js, auth-gate.css,
 msal-browser.min.js, app-config.js, axis services group.jpg
                           the Sign-In Standard's files (docs/SIGN-IN.md)
@@ -286,8 +278,12 @@ boot.js                   the gate: loads the app's scripts (APP_SCRIPTS) only
                           after sign-in -- add any new script there
 _headers, _redirects, robots.txt   security headers, 404s, no crawling
 favicon.ico, favicon-32.png, apple-touch-icon.png   the Axis mark
-netlify/functions/flow.js calls the flows server-side, so their URLs stay
-                          in Netlify's environment and never reach a browser
+netlify/functions/flow.js calls the flows server-side, after checking the
+                          caller's token and permissions
+netlify/functions/data.js the database, as a fixed list of named actions
+netlify/lib/              token checking, Supabase access, permission rules
+supabase/                 the schema and security_lockdown.sql
+tests/                    tests for the functions (npm test)
 vendor/                   html2pdf.js 0.10.1, bundled locally
 registers/                fill-in workbooks and CSV seeds for both registers
 docs/                     setup guides in Markdown; docs/word/ holds .docx copies
@@ -297,15 +293,15 @@ tools/add-logo.py         keys a logo's background off and stores it per office
 tools/md-to-docx.js       regenerates docs/word/*.docx from the Markdown guides
                           (the only thing here with a dependency: npm install)
 tools/make-deploy-folder.py      builds the folder that gets dragged onto Netlify
-tools/set-settings-password.js   the same thing from a terminal, if you have Node
-tools/set-flow-urls.js    builds the flow URLs in from a terminal
 build-single-file.py      bundles the app into one offline .html, without the
                           sign-in -- never deploy that copy
 netlify.toml              Netlify's build settings — see docs/DEPLOY-NETLIFY.md
 ```
 
-Nothing here is compiled and nothing is installed to run the app. `npm install`
-is needed only to regenerate the Word copies of the guides.
+Nothing in the browser app is compiled. The functions use one dependency
+(`jose`, for checking Microsoft tokens), which Netlify installs from
+`package.json`. Run `npm install` locally to run the tests or regenerate the
+Word copies of the guides.
 
 ## Where things are stored
 
