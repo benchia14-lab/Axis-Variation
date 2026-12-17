@@ -8,7 +8,7 @@
    calling and what they may do first.
 
    Environment variables (server only, mark SUPABASE_SECRET_KEY as secret):
-     SUPABASE_URL          https://jpodxbzhzgndujdaqldl.supabase.co
+     SUPABASE_URL          https://oqpuorflozfssaiyvstm.supabase.co
      SUPABASE_SECRET_KEY   from Supabase -> Settings -> API keys */
 
 const BUCKET = 'av-files';

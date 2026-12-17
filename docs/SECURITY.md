@@ -83,8 +83,8 @@ to **Functions** and tick **Contains secret values** for the last three.
 | `ENTRA_TENANT_ID` | `e52a9a87-78f1-4048-b915-d974ad3d98ac` (the `tenantId` in `app-config.js`) |
 | `ENTRA_API_CLIENT_ID` | `7485bf02-3fbf-478b-a4d0-05ddcc3b1c1e` |
 | `ADMIN_EMAILS` | comma-separated emails that are always administrators |
-| `SUPABASE_URL` | `https://jpodxbzhzgndujdaqldl.supabase.co` |
-| `SUPABASE_SECRET_KEY` | a **new** secret key (Supabase → Project settings → API keys → Secret keys → New) |
+| `SUPABASE_URL` | `https://oqpuorflozfssaiyvstm.supabase.co` (Axis Construction) |
+| `SUPABASE_SECRET_KEY` | a **new** secret key from that same project (Supabase → Axis Construction → Project settings → API keys → Secret keys → New) |
 
 ### 3. Deploy
 
@@ -144,7 +144,7 @@ curl -i -X POST https://axis-variation.netlify.app/.netlify/functions/data -d '{
 curl -i "https://axis-variation.netlify.app/.netlify/functions/flow?target=projects" -X POST -d '{}'
 # expect 401
 
-curl -i "https://jpodxbzhzgndujdaqldl.supabase.co/rest/v1/av_projects?select=*" -H "apikey: <the old publishable key>"
+curl -i "https://oqpuorflozfssaiyvstm.supabase.co/rest/v1/av_projects?select=*" -H "apikey: <the project's publishable key>"
 # expect 401, or an empty list / permission denied
 ```
 

@@ -14,8 +14,12 @@ into the project's folder, through the *File the PDF* flow, as before.
 | The office register (letterhead, logo, colour) | Edits saved to one browser, or exported as `assets/state-register.js` | Settings → Office register → **Save register** → `av_offices` |
 | The issued PDF | Filed by flow 2 | **Unchanged** — filed by flow 2 into the project's SharePoint folder |
 
-The Supabase project is **`jpodxbzhzgndujdaqldl`** (the same one as the other
-Axis apps). The browser never talks to Supabase directly. Everything goes through the
+The Supabase project is **Axis Construction, `oqpuorflozfssaiyvstm`**
+(`https://oqpuorflozfssaiyvstm.supabase.co`), the same one as the other Axis
+apps. The `av_` tables were copied there, ids and all, from the earlier
+project, `jpodxbzhzgndujdaqldl`, and the `av-files` bucket was recreated there
+for its files; both are locked down as `supabase/security_lockdown.sql`
+describes. The browser never talks to Supabase directly. Everything goes through the
 `data` Netlify function, which holds the secret key (`SUPABASE_URL`,
 `SUPABASE_SECRET_KEY` in Netlify's environment). See [SECURITY.md](SECURITY.md).
 

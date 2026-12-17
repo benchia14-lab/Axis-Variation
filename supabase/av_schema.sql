@@ -1,5 +1,8 @@
 -- Axis Variations: the schema applied to Supabase project jpodxbzhzgndujdaqldl
--- (migration "axis_variations"). Kept here as the record of it; it is not run
+-- (migration "axis_variations"). The tables, their rows and the av-files bucket
+-- were later copied to project Axis Construction (oqpuorflozfssaiyvstm), where
+-- the app now keeps its data; there they were created in their final form (all
+-- the migrations below, with security_lockdown.sql applied). Kept here as the record of it; it is not run
 -- by any build. See docs/SUPABASE.md.
 --
 -- SECURITY: the "using (true)" policies for anon below are HISTORY. They left
